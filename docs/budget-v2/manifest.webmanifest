@@ -1,0 +1,36 @@
+{
+  "name": "KGB Finance 2025 — Budget",
+  "short_name": "KGB Budget",
+  "start_url": "./?v=1767115871",
+  "display": "standalone",
+  "background_color": "#f5f7ff",
+  "theme_color": "#7c9cf5",
+  "icons": [
+    {
+      "src": "icons/icon-192-maskable.png?v=1767115871",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "icons/icon-512-maskable.png?v=1767115871",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "icons/icon-192.png?v=1767115871",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-512.png?v=1767115871",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ],
+  "scope": "./",
+  "id": "budget-v2?1767115871"
+}

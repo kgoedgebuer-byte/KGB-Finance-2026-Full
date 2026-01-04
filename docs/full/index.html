@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<script>
+(function () {
+  if (location.protocol === "file:") {
+    alert("⚠️ Je opende KGB Full lokaal (file://). Dat bewaart je gegevens NIET.\n\nJe wordt nu doorgestuurd naar de ONLINE versie.");
+    location.replace("https://kgoedgebuer-byte.github.io/KGB-Finance-2025/full/");
+  }
+})();
+</script>
+  <meta name="pwa_stamp" content="1766391091">
+
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+  <title>KGB Finance 2025 — Web (Full)</title>
+
+  <link rel="manifest" href="manifest.webmanifest?v=1766396862"><meta name="theme-color" content="#7c9cf5"><link rel="stylesheet" href="styles.css?v=pwa-20251220194252" />
+
+  <script defer src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <script defer src="app.js?v=20260104_143603"></script>
+
+  <!-- Jaar dropdown injectie -->
+  <script defer src="../common/kgb_year_dropdown.js"></script>
+
+<link rel="icon" href="icons/icon-192-maskable-1766396862.png" type="image/png">
+<link rel="icon" href="icons/icon-192-1766401076.png">
+</head>
+
+<body>
+<header class="bar">
+  <h1>💰 KGB Finance 2025 — Web (Full)</h1>
+
+  <nav class="tabs">
+    <button data-tab="dashboard" class="tab active">Dashboard</button>
+    <button data-tab="budget" class="tab">Budget</button>
+    <button data-tab="invest" class="tab">Beleggingen</button>
+    <button data-tab="crypto" class="tab">Crypto</button>
+    <button data-tab="agenda" class="tab">Agenda</button>
+<button data-tab="theme" class="tab">Thema</button>
+
+    <!-- Jaar selector komt hier -->
+    <span id="yearMount"></span>
+  </nav>
+</header>
+
+<main>
+  <section id="dashboard" class="panel active">
+    <div class="cards">
+      <div class="card"><div class="k">Inkomen</div><div class="v" id="totIncome">0,00</div></div>
+      <div class="card"><div class="k">Uitgave</div><div class="v" id="totExpense">0,00</div></div>
+      <div class="card"><div class="k">Saldo</div><div class="v ok" id="totSaldo">0,00</div></div>
+      <div class="card"><div class="k">Beleggingen (netto)</div><div class="v" id="totInvest">0,00</div></div>
+      <div class="card"><div class="k">Crypto (netto)</div><div class="v" id="totCrypto">0,00</div></div>
+    </div>
+
+    <div class="chartBar">
+      <div class="left">
+        <strong>Grafiek:</strong>
+        <label><input type="radio" name="ctype" value="line" checked> Lijn</label>
+        <label><input type="radio" name="ctype" value="bar"> Balk</label>
+        <label><input type="radio" name="ctype" value="pie"> Cirkel</label>
+      </div>
+      <div class="right"></div>
+    </div>
+
+    <canvas id="saldoChart" height="160"></canvas>
+  </section>
+
+  <section id="budget" class="panel">
+    <h2>📋 Budget</h2>
+    <form id="addBudget" class="addForm">
+      <input id="b_date" type="date" required />
+      <input id="b_cat" type="text" placeholder="Categorie" required />
+      <input id="b_desc" type="text" placeholder="Omschrijving" />
+      <input id="b_inc" type="number" step="0.01" inputmode="decimal" placeholder="Inkomen">
+      <input id="b_exp" type="number" step="0.01" inputmode="decimal" placeholder="Uitgave">
+      <button type="submit">➕ Toevoegen</button>
+    </form>
+    <div class="tableWrap">
+      <table id="tblBudget" class="grid">
+        <thead>
+          <tr><th>Datum</th><th>Categorie</th><th>Omschrijving</th><th>Inkomen</th><th>Uitgave</th><th>Saldo</th><th>Acties</th></tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="invest" class="panel">
+    <h2>💼 Beleggingen</h2>
+    <form id="addInvest" class="addForm">
+      <input id="i_date" type="date" required />
+      <input id="i_name" type="text" placeholder="Aandeel" required />
+      <input id="i_qty" type="number" step="0.0001" inputmode="decimal" placeholder="Aantal" required />
+      <input id="i_buy" type="number" step="0.01" inputmode="decimal" placeholder="Aankoop">
+      <input id="i_sell" type="number" step="0.01" inputmode="decimal" placeholder="Verkoop">
+      <input id="i_div" type="number" step="0.01" inputmode="decimal" placeholder="Dividend">
+      <button type="submit">➕ Toevoegen</button>
+    </form>
+    <div class="tableWrap">
+      <table id="tblInvest" class="grid">
+        <thead>
+          <tr><th>Datum</th><th>Aandeel</th><th>Aantal</th><th>Aankoop</th><th>Verkoop</th><th>Dividend</th><th>Winst</th><th>Verlies</th><th>Acties</th></tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="crypto" class="panel">
+    <h2>🪙 Crypto</h2>
+    <form id="addCrypto" class="addForm">
+      <input id="c_date" type="date" required />
+      <input id="c_token" type="text" placeholder="Token" required />
+      <input id="c_qty" type="number" step="0.0001" inputmode="decimal" placeholder="Aantal" required />
+      <input id="c_buy" type="number" step="0.01" inputmode="decimal" placeholder="Aankoop">
+      <input id="c_sell" type="number" step="0.01" inputmode="decimal" placeholder="Verkoop">
+      <button type="submit">➕ Toevoegen</button>
+    </form>
+    <div class="tableWrap">
+      <table id="tblCrypto" class="grid">
+        <thead>
+          <tr><th>Datum</th><th>Token</th><th>Aantal</th><th>Aankoop</th><th>Verkoop</th><th>Winst</th><th>Verlies</th><th>Acties</th></tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="agenda" class="panel">
+    <h2>🗓️ Agenda</h2>
+    <form id="addAgenda" class="addForm">
+      <input id="a_date" type="date" required />
+      <input id="a_task" type="text" placeholder="Taak" required />
+      <input id="a_status" type="text" placeholder="Status" />
+      <input id="a_meet" type="text" placeholder="Afspraak" />
+      <button type="submit">➕ Toevoegen</button>
+    </form>
+    <div class="tableWrap">
+      <table id="tblAgenda" class="grid">
+        <thead>
+          <tr><th>Datum</th><th>Taak</th><th>Status</th><th>Afspraak</th><th>Acties</th></tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </section>
+<section id="theme" class="panel">
+    <h2>🎨 Thema</h2>
+    <div class="themeBox">
+  <label>Jaar:
+    <select id="yearSelect"></select>
+  </label>
+
+  <label>Onderdeel:
+    <select id="themeTarget">
+      <option value="bg">Achtergrond</option>
+<option value="card">Kaarten/Tabel</option>
+<option value="acc">Accent/Knoppen</option>
+<option value="grid">Rasterlijnen</option>
+<option value="txt">Tekst</option>
+    </select>
+  </label>
+
+  <div id="swatches" class="swatches"></div>
+
+  <div class="sliders">
+    <label>Intensiteit <input id="intensity" type="range" min="50" max="150" value="100"></label>
+    <label>Raster <input id="gridIntensity" type="range" min="50" max="150" value="100"></label>
+  </div>
+
+  <div class="themeBtns">
+    <button id="themeReset" type="button">Reset</button>
+    <button id="themeSave" type="button">Opslaan</button>
+  </div>
+</div>
+  </section>
+</main>
+
+<footer><small>© KGB Finance 2025</small></footer>
+
+<script>
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('./sw.js', { scope: './' });
+    });
+  }
+</script>
+</body>
+</html>
