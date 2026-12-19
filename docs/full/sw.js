@@ -1,10 +1,34 @@
-const CACHE = 'kgb-full-v10';
-self.addEventListener('install', e => e.waitUntil(
-  caches.open(CACHE).then(c => c.addAll(['./','./index.html','./manifest.webmanifest']))
-));
-self.addEventListener('activate', e => e.waitUntil(
-  caches.keys().then(keys => Promise.all(keys.filter(k => k!==CACHE).map(k => caches.delete(k)))))
-);
-self.addEventListener('fetch', e => e.respondWith(
-  caches.match(e.request).then(r => r || fetch(e.request))
-));
+/* KGB Finance (Full) service worker.
+ * v11: netwerk-eerst voor pagina/code zodat een nieuwe app.js/index.html
+ * meteen wordt opgehaald; cache alleen als offline-terugval.
+ * (v10 was cache-eerst en kon de oude index.html met oude app.js vasthouden.)
+ */
+const CACHE = 'kgb-full-v11';
+const SHELL = ['./', './index.html', './manifest.webmanifest'];
+
+self.addEventListener('install', e => {
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
+});
+
+self.addEventListener('activate', e => {
+  e.waitUntil(
+    caches.keys()
+      .then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k))))
+      .then(() => self.clients.claim())
+  );
+});
+
+self.addEventListener('fetch', e => {
+  if (e.request.method !== 'GET') return;
+  e.respondWith(
+    fetch(e.request)
+      .then(resp => {
+        if (resp && resp.ok && new URL(e.request.url).origin === self.location.origin) {
+          const copy = resp.clone();
+          caches.open(CACHE).then(c => c.put(e.request, copy));
+        }
+        return resp;
+      })
+      .catch(() => caches.match(e.request).then(r => r || caches.match('./index.html')))
+  );
+});

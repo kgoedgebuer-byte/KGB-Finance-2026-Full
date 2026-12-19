@@ -1,1150 +1,666 @@
-/* KGB_INVEST_PROFIT_FIX_V3 */
+/* KGB Finance (Full) — schone implementatie, één berekening.
+ *
+ * Berekening (gedeelde instelling, standaard "totaal"):
+ *   Totaalbedragen: beleggingen netto = verkoop + dividend - aankoop
+ *                   crypto      netto = verkoop - aankoop
+ *   Per stuk:       beleggingen netto = (verkoop - aankoop) x aantal + dividend
+ *                   crypto      netto = (verkoop - aankoop) x aantal
+ *   Dividend is altijd een totaalbedrag. Winst = max(netto,0),
+ *   verlies = max(-netto,0), afgerond op centen.
+ * Dashboard Beleggingen/Crypto = som van netto in het actieve jaar.
+ * Budget: inkomen/uitgave/saldo over alle budgetrijen.
+ */
 (function () {
-  function parseMoney(v){
-    if (v === null || v === undefined) return 0;
-    let s = String(v).trim();
-    if (!s) return 0;
-    s = s.replace(/[^0-9,\.\-]/g, "");
-    const ld = s.lastIndexOf(".");
-    const lc = s.lastIndexOf(",");
-    if (ld !== -1 && lc !== -1){
-      if (lc > ld) s = s.replace(/\./g,"").replace(/,/g,".");
-      else s = s.replace(/,/g,"");
-    } else if (lc !== -1){
-      s = s.replace(/,/g,".");
+  "use strict";
+
+  var KEY = "kgb_finance_data_v1";
+  var THEME_KEY = "kgb_finance_theme_v1";
+  var PREF_KEY = "kgb_finance_pref_v1";
+  var MODE_KEY = "kgb_finance_calc_mode_v1"; // "total" | "per"
+  var YEAR_KEYS = ["kgb_activeYear", "kgb_year", "activeYear", "kgb_finance_year"];
+
+  function $(s, c) { return (c || document).querySelector(s); }
+  function $$(s, c) { return Array.from((c || document).querySelectorAll(s)); }
+
+  /* ---------- getallen ---------- */
+
+  // Robuust Belgisch parsen: 1.234,56 / 1234,56 / 1234.56 / € 1 234,56 / -1.500,00
+  function num(x) {
+    if (x === undefined || x === null || x === "") return 0;
+    if (typeof x === "number") return Number.isFinite(x) ? x : 0;
+    var s = String(x).trim().replace(/[^0-9,.\-]/g, "");
+    if (!s || s === "-" || s === "." || s === ",") return 0;
+    var lastDot = s.lastIndexOf(".");
+    var lastComma = s.lastIndexOf(",");
+    if (lastDot !== -1 && lastComma !== -1) {
+      if (lastComma > lastDot) s = s.replace(/\./g, "").replace(/,/g, ".");
+      else s = s.replace(/,/g, "");
+    } else if (lastComma !== -1) {
+      s = s.replace(/,/g, ".");
+    } else if (lastDot !== -1) {
+      // Alleen punten: 1.234 = duizendtallen, 1234.56 = decimaal.
+      var parts = s.split(".");
+      var isThousands = parts.length > 1 && parts.slice(1).every(function (p) { return p.length === 3; })
+        && parts[0].replace("-", "").length <= 3 && parts[0] !== "" && parts[0] !== "-";
+      if (isThousands) s = parts.join("");
     }
-    const n = Number(s);
+    var n = Number(s);
     return Number.isFinite(n) ? n : 0;
   }
-  function fmt(n){
-    const sign = n < 0 ? "-" : "";
-    n = Math.abs(n);
-    const s = n.toFixed(2);
-    const parts = s.split(".");
-    let a = parts[0];
-    a = a.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
-    return sign + a + "," + parts[1];
+
+  function round2(n) {
+    var r = Math.round((Math.abs(n) + Number.EPSILON) * 100) / 100;
+    return n < 0 ? -r : r;
   }
 
-  function findInvestTable(){
-    const tables = Array.from(document.querySelectorAll("table"));
-    for (const t of tables){
-      const ths = Array.from(t.querySelectorAll("thead th, th"));
-      const h = ths.map(x => (x.textContent||"").trim().toLowerCase());
-      const has = (w)=>h.some(x=>x.includes(w));
-      if (has("aankoop") && has("verkoop") && has("dividend") && has("winst") && has("verlies")) return t;
-    }
-    return null;
+  function fmt(n) {
+    return num(n).toLocaleString("nl-BE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   }
 
-  function mapHeaderIndexes(table){
-    const ths = Array.from(table.querySelectorAll("thead th, th"));
-    const h = ths.map(x => (x.textContent||"").trim().toLowerCase());
-    const idxOf = (name)=>h.findIndex(x=>x.includes(name));
+  function esc(v) {
+    return String(v === undefined || v === null ? "" : v)
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+  }
+
+  function today() {
+    var d = new Date();
+    var m = String(d.getMonth() + 1).padStart(2, "0");
+    var day = String(d.getDate()).padStart(2, "0");
+    return d.getFullYear() + "-" + m + "-" + day;
+  }
+
+  function yearOf(dateLike) {
+    if (!dateLike) return NaN;
+    var m = String(dateLike).match(/^(\d{4})/);
+    if (m) return parseInt(m[1], 10);
+    var d = new Date(dateLike);
+    return Number.isFinite(d.getFullYear()) ? d.getFullYear() : NaN;
+  }
+
+  /* ---------- staat ---------- */
+
+  function loadState() {
+    try {
+      var s = JSON.parse(localStorage.getItem(KEY) || "{}");
+      return (s && typeof s === "object") ? s : {};
+    } catch (e) { return {}; }
+  }
+
+  var state = loadState();
+
+  function ensure() {
+    if (!Array.isArray(state.budget)) state.budget = [];
+    if (!Array.isArray(state.investments)) state.investments = [];
+    if (!Array.isArray(state.crypto)) state.crypto = [];
+    if (!Array.isArray(state.agenda)) state.agenda = [];
+  }
+
+  function persist() {
+    try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* opslag vol/onbeschikbaar */ }
+  }
+
+  /* ---------- actief jaar ---------- */
+
+  function initialYear() {
+    try {
+      var y = new URLSearchParams(location.search).get("year");
+      var n = y ? parseInt(y, 10) : NaN;
+      if (Number.isFinite(n) && n >= 1900 && n <= 2200) return n;
+    } catch (e) { /* geen URL */ }
+    try {
+      var stored = parseInt(localStorage.getItem("kgb_activeYear") || "", 10);
+      if (Number.isFinite(stored) && stored >= 1900 && stored <= 2200) return stored;
+    } catch (e) { /* geen opslag */ }
+    return new Date().getFullYear();
+  }
+
+  var activeYear = initialYear();
+
+  // Alle jaarsleutels gelijk zetten vóór ../common/kgb_year_dropdown.js draait,
+  // zodat dat script geen ander jaar terugzet.
+  function storeYear(y) {
+    YEAR_KEYS.forEach(function (k) {
+      try { localStorage.setItem(k, String(y)); } catch (e) { /* negeren */ }
+    });
+  }
+  storeYear(activeYear);
+  window.activeYear = activeYear;
+
+  /* ---------- berekeningsstand ---------- */
+
+  function getMode() {
+    try {
+      return localStorage.getItem(MODE_KEY) === "per" ? "per" : "total";
+    } catch (e) { return "total"; }
+  }
+
+  var calcMode = getMode();
+
+  function setMode(mode) {
+    calcMode = mode === "per" ? "per" : "total";
+    try { localStorage.setItem(MODE_KEY, calcMode); } catch (e) { /* negeren */ }
+    refresh();
+  }
+
+  /* ---------- formules ---------- */
+
+  function investNet(r, mode) {
+    var buy = num(r.buy), sell = num(r.sell), div = num(r.div), qty = num(r.qty);
+    var net = (mode || calcMode) === "per"
+      ? (sell - buy) * qty + div
+      : sell + div - buy;
+    return round2(net);
+  }
+
+  function cryptoNet(r, mode) {
+    var buy = num(r.buy), sell = num(r.sell), qty = num(r.qty);
+    var net = (mode || calcMode) === "per"
+      ? (sell - buy) * qty
+      : sell - buy;
+    return round2(net);
+  }
+
+  function applyProfitLoss(row, net) {
+    row.profit = net > 0 ? net : 0;
+    row.loss = net < 0 ? round2(-net) : 0;
+  }
+
+  function recalcAll() {
+    ensure();
+    state.investments.forEach(function (r) { applyProfitLoss(r, investNet(r)); });
+    state.crypto.forEach(function (r) { applyProfitLoss(r, cryptoNet(r)); });
+  }
+
+  function totals() {
+    ensure();
+    var inc = 0, exp = 0, inv = 0, cr = 0;
+    state.budget.forEach(function (r) { inc += num(r.income); exp += num(r.expense); });
+    state.investments.forEach(function (r) {
+      if (yearOf(r.date) === activeYear) inv += investNet(r);
+    });
+    state.crypto.forEach(function (r) {
+      if (yearOf(r.date) === activeYear) cr += cryptoNet(r);
+    });
     return {
-      aankoop: idxOf("aankoop"),
-      verkoop: idxOf("verkoop"),
-      dividend: idxOf("dividend"),
-      winst: idxOf("winst"),
-      verlies: idxOf("verlies"),
+      income: round2(inc), expense: round2(exp), saldo: round2(inc - exp),
+      invest: round2(inv), crypto: round2(cr)
     };
   }
 
-  function cellValue(cell){
-    if (!cell) return "";
-    const inp = cell.querySelector("input, select, textarea");
-    if (inp) return inp.value;
-    return (cell.textContent||"").trim();
+  /* ---------- dashboard + grafiek ---------- */
+
+  var chart = null;
+  var chartType = "line";
+  try { chartType = JSON.parse(localStorage.getItem(PREF_KEY) || "{}").chartType || "line"; } catch (e) { /* standaard */ }
+
+  function setPref(obj) {
+    var cur = {};
+    try { cur = JSON.parse(localStorage.getItem(PREF_KEY) || "{}"); } catch (e) { cur = {}; }
+    try { localStorage.setItem(PREF_KEY, JSON.stringify(Object.assign(cur, obj))); } catch (e) { /* negeren */ }
   }
 
-  function setCellText(cell, text){
-    if (!cell) return;
-    const inp = cell.querySelector("input, select, textarea");
-    if (inp) return;
-    cell.textContent = text;
-  }
-
-  function findDashboardInvestValueNode(){
-    const nodes = Array.from(document.querySelectorAll("*"));
-    const labelNode = nodes.find(n => (n.textContent||"").trim().toLowerCase() === "beleggingen (netto)");
-    if (!labelNode) return null;
-    const card = labelNode.closest("div");
-    if (!card) return null;
-
-    const candidates = Array.from(card.querySelectorAll("div,span,p,h1,h2,h3"));
-    const valNode = candidates.find(n => n !== labelNode && /-?\d/.test((n.textContent||"")));
-    return valNode || null;
-  }
-
-  let lastWanted = null;
-  let obs = null;
-
-  function lockDashboardValue(){
-    const valNode = findDashboardInvestValueNode();
-    if (!valNode) return;
-
-    if (obs) obs.disconnect();
-    obs = new MutationObserver(() => {
-      if (lastWanted !== null && valNode.textContent.trim() !== lastWanted) {
-        valNode.textContent = lastWanted;
-      }
+  function renderTotals() {
+    var t = totals();
+    var map = { totIncome: t.income, totExpense: t.expense, totSaldo: t.saldo, totInvest: t.invest, totCrypto: t.crypto };
+    Object.keys(map).forEach(function (id) {
+      var el = document.getElementById(id);
+      if (el) el.textContent = fmt(map[id]);
     });
-    obs.observe(valNode, { childList:true, characterData:true, subtree:true });
-
-    if (lastWanted !== null) valNode.textContent = lastWanted;
+    return t;
   }
 
-  function recomputeInvestments(){
-    const table = findInvestTable();
-    if (!table) return;
-
-    const m = mapHeaderIndexes(table);
-    if (Object.values(m).some(x => x < 0)) return;
-
-    const rows = Array.from(table.querySelectorAll("tbody tr")).filter(r => r.querySelectorAll("td").length > 0);
-
-    let totalNet = 0;
-
-    for (const r of rows){
-      const tds = Array.from(r.querySelectorAll("td"));
-
-      // ✅ Aankoop/Verkoop/Dividend zijn TOTAALBEDRAGEN (geen * aantal)
-      const buy = parseMoney(cellValue(tds[m.aankoop]));
-      const sell = parseMoney(cellValue(tds[m.verkoop]));
-      const div = parseMoney(cellValue(tds[m.dividend]));
-
-      const netRow = (sell + div) - buy;
-
-      const winst = netRow > 0 ? netRow : 0;
-      const verlies = netRow < 0 ? -netRow : 0;
-
-      setCellText(tds[m.winst], fmt(winst));
-      setCellText(tds[m.verlies], fmt(verlies));
-
-      totalNet += netRow;
-    }
-
-    lastWanted = fmt(totalNet);
-
-    // Zet dashboard waarde en “lock” hem tegen oude code die het overschrijft
-    const valNode = findDashboardInvestValueNode();
-    if (valNode) {
-      if (valNode.textContent.trim() != lastWanted) valNode.textContent = lastWanted;
-      lockDashboardValue();
-    }
-  }
-
-  const trigger = () => setTimeout(recomputeInvestments, 50);
-
-  document.addEventListener("input", trigger, true);
-  document.addEventListener("change", trigger, true);
-  document.addEventListener("click", trigger, true);
-
-  // Hard refresh van berekening + lock
-  setInterval(recomputeInvestments, 250);
-  setInterval(lockDashboardValue, 800);
-})();
-
-
-
-
-
- 
-
-
-/* KGB_MONEY_PARSE_FIX_V1 */
-(function () {
-  // Robuuste parser: accepteert 400 | 400,00 | 1.234,56 | € 1 234,56 | -1.500,00
-  window.kgbParseMoney = function (val) {
-    if (val === null || val === undefined) return 0;
-    let s = String(val).trim();
-    if (!s) return 0;
-    // verwijder valuta en spaties
-    s = s.replace(/[^0-9,\.\-]/g, "");
-    // als zowel . als , aanwezig: neem laatste separator als decimaal
-    const lastDot = s.lastIndexOf(".");
-    const lastComma = s.lastIndexOf(",");
-    if (lastDot !== -1 && lastComma !== -1) {
-      if (lastComma > lastDot) {
-        // komma is decimaal: verwijder alle punten (duizendtallen), vervang komma door punt
-        s = s.replace(/\./g, "").replace(/,/g, ".");
-      } else {
-        // punt is decimaal: verwijder alle komma's (duizendtallen)
-        s = s.replace(/,/g, "");
-      }
-    } else if (lastComma !== -1) {
-      // alleen komma: decimaal
-      s = s.replace(/,/g, ".");
+  function renderChart(t) {
+    var canvas = $("#saldoChart");
+    if (!canvas || !window.Chart) return;
+    if (chart) chart.destroy();
+    var ctx = canvas.getContext("2d");
+    if (chartType === "pie") {
+      chart = new window.Chart(ctx, {
+        type: "pie",
+        data: { labels: ["Inkomen", "Uitgave"], datasets: [{ data: [t.income, t.expense] }] },
+        options: { plugins: { legend: { position: "bottom" } } }
+      });
     } else {
-      // alleen punt of niets: ok
+      var labels = [], data = [], run = 0;
+      state.budget.slice()
+        .sort(function (a, b) { return String(a.date || "") < String(b.date || "") ? -1 : 1; })
+        .forEach(function (r) {
+          run = round2(run + num(r.income) - num(r.expense));
+          labels.push(r.date || "");
+          data.push(run);
+        });
+      chart = new window.Chart(ctx, {
+        type: chartType === "bar" ? "bar" : "line",
+        data: { labels: labels, datasets: [{ label: "Saldo", data: data, tension: 0.25 }] },
+        options: { plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true } } }
+      });
     }
-    const n = Number(s);
-    return Number.isFinite(n) ? n : 0;
+  }
+
+  function renderDashboard() { renderChart(renderTotals()); }
+
+  /* ---------- tabellen ---------- */
+
+  function actionBtns(i) {
+    return '<td class="actions">' +
+      '<button type="button" data-a="up" data-i="' + i + '" title="Omhoog">⬆️</button>' +
+      '<button type="button" data-a="down" data-i="' + i + '" title="Omlaag">⬇️</button>' +
+      '<button type="button" data-a="del" data-i="' + i + '" title="Verwijderen">🗑️</button></td>';
+  }
+
+  function inputCell(type, value, k, i, step) {
+    return '<td><input type="' + type + '"' + (step ? ' step="' + step + '"' : "") +
+      ' value="' + esc(value === undefined || value === null ? "" : value) +
+      '" data-k="' + k + '" data-i="' + i + '"></td>';
+  }
+
+  function renderBudget() {
+    var tb = $("#tblBudget tbody");
+    if (!tb) return;
+    var running = 0;
+    tb.innerHTML = state.budget.map(function (r, i) {
+      running = round2(running + num(r.income) - num(r.expense));
+      return "<tr>" +
+        inputCell("date", r.date || "", "date", i) +
+        inputCell("text", r.cat || "", "cat", i) +
+        inputCell("text", r.desc || "", "desc", i) +
+        inputCell("number", r.income === undefined ? "" : r.income, "income", i, "0.01") +
+        inputCell("number", r.expense === undefined ? "" : r.expense, "expense", i, "0.01") +
+        '<td data-cell="saldo">' + fmt(running) + "</td>" +
+        actionBtns(i) + "</tr>";
+    }).join("");
+  }
+
+  // data-i is altijd de index in de volledige array, ook bij jaarfilter.
+  function renderInvest() {
+    var tb = $("#tblInvest tbody");
+    if (!tb) return;
+    tb.innerHTML = state.investments.map(function (r, i) {
+      if (yearOf(r.date) !== activeYear) return "";
+      return "<tr>" +
+        inputCell("date", r.date || "", "date", i) +
+        inputCell("text", r.name || "", "name", i) +
+        inputCell("number", r.qty === undefined ? "" : r.qty, "qty", i, "0.0001") +
+        inputCell("number", r.buy === undefined ? "" : r.buy, "buy", i, "0.01") +
+        inputCell("number", r.sell === undefined ? "" : r.sell, "sell", i, "0.01") +
+        inputCell("number", r.div === undefined ? "" : r.div, "div", i, "0.01") +
+        '<td data-cell="profit">' + fmt(r.profit || 0) + "</td>" +
+        '<td data-cell="loss">' + fmt(r.loss || 0) + "</td>" +
+        actionBtns(i) + "</tr>";
+    }).join("");
+  }
+
+  function renderCrypto() {
+    var tb = $("#tblCrypto tbody");
+    if (!tb) return;
+    tb.innerHTML = state.crypto.map(function (r, i) {
+      if (yearOf(r.date) !== activeYear) return "";
+      return "<tr>" +
+        inputCell("date", r.date || "", "date", i) +
+        inputCell("text", r.token || "", "token", i) +
+        inputCell("number", r.qty === undefined ? "" : r.qty, "qty", i, "0.0001") +
+        inputCell("number", r.buy === undefined ? "" : r.buy, "buy", i, "0.01") +
+        inputCell("number", r.sell === undefined ? "" : r.sell, "sell", i, "0.01") +
+        '<td data-cell="profit">' + fmt(r.profit || 0) + "</td>" +
+        '<td data-cell="loss">' + fmt(r.loss || 0) + "</td>" +
+        actionBtns(i) + "</tr>";
+    }).join("");
+  }
+
+  function renderAgenda() {
+    var tb = $("#tblAgenda tbody");
+    if (!tb) return;
+    tb.innerHTML = state.agenda.map(function (r, i) {
+      return "<tr>" +
+        inputCell("date", r.date || "", "date", i) +
+        inputCell("text", r.task || "", "task", i) +
+        inputCell("text", r.status || "", "status", i) +
+        inputCell("text", r.meet || "", "meet", i) +
+        actionBtns(i) + "</tr>";
+    }).join("");
+  }
+
+  /* ---------- schakelaar Totaalbedragen / Per stuk ---------- */
+
+  var FORMULA_TEXT = {
+    total: "Netto = verkoop + dividend − aankoop (totaalbedragen, aantal telt niet mee)",
+    per: "Netto = (verkoop − aankoop) × aantal + dividend (dividend blijft totaal)"
   };
 
-  function sanitizeInputs(root) {
-    const inputs = (root || document).querySelectorAll("input");
-    inputs.forEach(inp => {
-      const ph = (inp.getAttribute("placeholder") || "").toLowerCase();
-      // alleen velden met geld-achtige placeholders aanpakken
-      if (ph.includes("aankoop") || ph.includes("verkoop") || ph.includes("dividend") || ph.includes("bedrag")) {
-        inp.value = String(window.kgbParseMoney(inp.value)).replace(".", ",");
-      }
+  function buildModeToggle(sectionId) {
+    var section = document.getElementById(sectionId);
+    if (!section || section.querySelector("[data-calc-mode]")) return;
+    var wrap = document.createElement("div");
+    wrap.setAttribute("data-calc-mode", "1");
+    wrap.style.cssText = "display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0";
+    wrap.innerHTML =
+      "<strong>Berekening:</strong>" +
+      '<button type="button" data-mode="total">Totaalbedragen</button>' +
+      '<button type="button" data-mode="per">Per stuk</button>' +
+      '<span data-mode-formula style="opacity:.75"></span>';
+    $$("button[data-mode]", wrap).forEach(function (btn) {
+      btn.addEventListener("click", function () { setMode(btn.getAttribute("data-mode")); });
+    });
+    var form = section.querySelector("form");
+    if (form && form.parentNode === section) section.insertBefore(wrap, form);
+    else section.appendChild(wrap);
+  }
+
+  function syncModeUI() {
+    $$("[data-calc-mode]").forEach(function (wrap) {
+      $$("button[data-mode]", wrap).forEach(function (btn) {
+        var active = btn.getAttribute("data-mode") === calcMode;
+        btn.setAttribute("aria-pressed", active ? "true" : "false");
+        btn.style.fontWeight = active ? "700" : "400";
+        btn.style.opacity = active ? "1" : ".55";
+      });
+      var f = wrap.querySelector("[data-mode-formula]");
+      if (f) f.textContent = FORMULA_TEXT[calcMode];
+    });
+    var suffix = calcMode === "per" ? " (per stuk)" : " (totaal)";
+    [["i_buy", "Aankoop"], ["i_sell", "Verkoop"], ["c_buy", "Aankoop"], ["c_sell", "Verkoop"]]
+      .forEach(function (pair) {
+        var el = document.getElementById(pair[0]);
+        if (el) el.placeholder = pair[1] + suffix;
+      });
+    var div = document.getElementById("i_div");
+    if (div) div.placeholder = "Dividend (totaal)";
+    [["#tblInvest", 3, "Aankoop"], ["#tblInvest", 4, "Verkoop"],
+     ["#tblCrypto", 3, "Aankoop"], ["#tblCrypto", 4, "Verkoop"]].forEach(function (h) {
+      var th = $$(h[0] + " thead th")[h[1]];
+      if (th) th.textContent = h[2] + suffix;
     });
   }
 
-  // Bij klikken op Toevoegen: eerst normaliseren zodat opslag/berekening correct is
-  document.addEventListener("click", (e) => {
-    const t = e.target;
-    if (!t) return;
-    const txt = (t.textContent || "").trim().toLowerCase();
-    if (txt.includes("toevoegen")) {
-      sanitizeInputs(document);
+  /* ---------- verversen ---------- */
+
+  function refresh() {
+    ensure();
+    recalcAll();
+    renderDashboard();
+    renderBudget();
+    renderInvest();
+    renderCrypto();
+    renderAgenda();
+    syncModeUI();
+  }
+
+  function saveAndRefresh() { persist(); refresh(); }
+
+  // Voor ../common/kgb_year_dropdown.js, dat window.refresh() aanroept.
+  window.refresh = refresh;
+  window.addEventListener("kgb:year", function (e) {
+    var y = e && e.detail ? parseInt(e.detail.year, 10) : NaN;
+    if (Number.isFinite(y) && y !== activeYear) {
+      activeYear = y;
+      window.activeYear = y;
+      storeYear(y);
+      refresh();
     }
-  }, true);
+  });
 
-})();
+  /* ---------- bewerken zonder focusverlies ---------- */
 
+  var NUM_KEYS = ["income", "expense", "qty", "buy", "sell", "div"];
 
-/* KGB_ACTIVEYEAR_FIX_V2 */
-(function () {
-  // Kies activeYear op een stabiele manier (opslag + berekening hangt hiervan af)
-  function getUrlYear() {
-    try {
-      const u = new URL(location.href);
-      const y = u.searchParams.get("year");
-      const n = y ? parseInt(y, 10) : NaN;
-      return Number.isFinite(n) ? n : null;
-    } catch(e) { return null; }
-  }
-
-  function getStoredYear() {
-    try {
-      const y = localStorage.getItem("kgb_activeYear");
-      const n = y ? parseInt(y, 10) : NaN;
-      return Number.isFinite(n) ? n : null;
-    } catch(e) { return null; }
-  }
-
-  // Default naar 2025 (dit project heet KGB Finance 2025)
-  const urlY = getUrlYear();
-  const stY  = getStoredYear();
-  window.activeYear = urlY || stY || 2025;
-
-  // Sync met year dropdown (als die bestaat)
-  function syncDropdown() {
-    const sel =
-      document.querySelector("#yearSelect") ||
-      document.querySelector("#kgbYear") ||
-      document.querySelector("select[name='year']") ||
-      document.querySelector("select[data-year]");
-
-    if (!sel) return;
-
-    // Zet dropdown naar activeYear als optie bestaat
-    try {
-      const opt = Array.from(sel.options || []).find(o => String(o.value) === String(window.activeYear));
-      if (opt) sel.value = String(window.activeYear);
-    } catch(e) {}
-
-    // Als user verandert: bewaar en reload app-state
-    sel.addEventListener("change", () => {
-      const n = parseInt(sel.value, 10);
-      if (Number.isFinite(n)) {
-        window.activeYear = n;
-        try { localStorage.setItem("kgb_activeYear", String(n)); } catch(e) {}
-        // force reload zodat app alles herlaadt met juiste jaar-key
-        location.href = location.pathname + "?year=" + n;
-      }
+  function updateRowCells(tableId, list, netFn) {
+    // Alleen winst/verlies- of saldocellen bijwerken; inputs blijven staan.
+    var tb = $(tableId + " tbody");
+    if (!tb) return;
+    if (tableId === "#tblBudget") {
+      var running = 0;
+      var saldoByIndex = state.budget.map(function (r) {
+        running = round2(running + num(r.income) - num(r.expense));
+        return running;
+      });
+      $$("tr", tb).forEach(function (tr) {
+        var inp = tr.querySelector("input[data-i]");
+        var cell = tr.querySelector('[data-cell="saldo"]');
+        if (inp && cell) cell.textContent = fmt(saldoByIndex[+inp.getAttribute("data-i")] || 0);
+      });
+      return;
+    }
+    $$("tr", tb).forEach(function (tr) {
+      var inp = tr.querySelector("input[data-i]");
+      if (!inp) return;
+      var row = list[+inp.getAttribute("data-i")];
+      if (!row) return;
+      var net = netFn(row);
+      applyProfitLoss(row, net);
+      var p = tr.querySelector('[data-cell="profit"]');
+      var l = tr.querySelector('[data-cell="loss"]');
+      if (p) p.textContent = fmt(row.profit);
+      if (l) l.textContent = fmt(row.loss);
     });
   }
+
+  function bindTable(tableId, listName, netFn) {
+    var tbl = $(tableId);
+    if (!tbl) return;
+    tbl.addEventListener("input", function (e) {
+      var t = e.target;
+      if (!t || t.tagName !== "INPUT") return;
+      var i = +t.getAttribute("data-i"), k = t.getAttribute("data-k");
+      var list = state[listName];
+      if (!list || !list[i] || !k) return;
+      list[i][k] = NUM_KEYS.indexOf(k) !== -1 ? num(t.value) : t.value;
+      recalcAll();
+      persist();
+      renderTotals();
+      if (netFn || tableId === "#tblBudget") updateRowCells(tableId, list, netFn);
+    });
+    // Pas bij verlaten van het veld volledig her-renderen (o.a. jaarfilter/grafiek).
+    tbl.addEventListener("change", function () { saveAndRefresh(); });
+    tbl.addEventListener("click", function (e) {
+      var b = e.target.closest ? e.target.closest("button[data-a]") : null;
+      if (!b) return;
+      var i = +b.getAttribute("data-i"), a = b.getAttribute("data-a");
+      var list = state[listName];
+      if (!list || !list[i]) return;
+      if (a === "del") {
+        list.splice(i, 1);
+      } else if (a === "up" || a === "down") {
+        // Wissel met de vorige/volgende zichtbare rij (zelfde jaarfilter).
+        var yearFiltered = listName === "investments" || listName === "crypto";
+        var visible = list.map(function (r, idx) { return idx; })
+          .filter(function (idx) { return !yearFiltered || yearOf(list[idx].date) === activeYear; });
+        var pos = visible.indexOf(i);
+        var swapPos = a === "up" ? pos - 1 : pos + 1;
+        if (pos === -1 || swapPos < 0 || swapPos >= visible.length) return;
+        var j = visible[swapPos];
+        var tmp = list[i]; list[i] = list[j]; list[j] = tmp;
+      } else {
+        return;
+      }
+      saveAndRefresh();
+    });
+  }
+
+  /* ---------- formulieren ---------- */
+
+  function bindForm(formId, dateId, build) {
+    var form = document.getElementById(formId);
+    if (!form) return;
+    var dateEl = document.getElementById(dateId);
+    if (dateEl && !dateEl.value) dateEl.value = today();
+    form.addEventListener("submit", function (e) {
+      e.preventDefault();
+      build();
+      form.reset();
+      if (dateEl) dateEl.value = today();
+      saveAndRefresh();
+    });
+  }
+
+  function val(id) { var el = document.getElementById(id); return el ? el.value : ""; }
+
+  /* ---------- thema ---------- */
+
+  var pastel = ["#A0C4FF", "#BDB2FF", "#FFC6FF", "#9BF6FF", "#FDFFB6", "#CAFFBF", "#FFADAD", "#FFD6A5", "#E4C1F9", "#CDEAC0", "#B9FBC0", "#FFD5C2", "#F7DAD9", "#E2ECE9", "#E6CBA8", "#E4C6A1", "#E8AEB7", "#A0CED9", "#E8D7FF", "#A3D5D3", "#D9E8E3", "#FFF3B0", "#FFCFD2", "#F1E3FF", "#C8E7FF", "#E3F8FF", "#FFEEE8", "#FFE3E3", "#E5FFFB", "#F6E6FF", "#F9D8D6", "#D7F9F1", "#F8E8C6", "#FBE7E1", "#E0F7FA", "#E8F5E9", "#FFEBEE", "#FFFDE7", "#EDE7F6", "#E3F2FD", "#FCE4EC", "#F3E5F5", "#FFECB3", "#D1C4E9", "#BBDEFB", "#C8E6C9", "#F0F4C3", "#DCEDC8"];
+  var defaultTheme = { bg: "#f5f7ff", card: "#ffffff", acc: "#7c9cf5", txt: "#0f172a", grid: "#e2e8f0", intensity: 100, gridIntensity: 100 };
+  var theme = defaultTheme;
+  try { theme = Object.assign({}, defaultTheme, JSON.parse(localStorage.getItem(THEME_KEY) || "null") || {}); } catch (e) { theme = defaultTheme; }
+
+  function adjust(hex, f) {
+    var h = String(hex || "").replace("#", "");
+    if (h.length === 3) h = h.split("").map(function (x) { return x + x; }).join("");
+    var n = parseInt(h || "000000", 16);
+    function adj(v) { return Math.max(0, Math.min(255, Math.round(v * (f / 100)))); }
+    return "rgb(" + adj((n >> 16) & 255) + ", " + adj((n >> 8) & 255) + ", " + adj(n & 255) + ")";
+  }
+
+  function applyTheme() {
+    var root = document.documentElement.style;
+    root.setProperty("--bg", adjust(theme.bg, theme.intensity));
+    root.setProperty("--card", adjust(theme.card, theme.intensity));
+    root.setProperty("--acc", adjust(theme.acc, theme.intensity));
+    root.setProperty("--txt", theme.txt);
+    root.setProperty("--grid", adjust(theme.grid, theme.gridIntensity));
+  }
+
+  function buildSwatches() {
+    var box = $("#swatches");
+    if (!box) return;
+    box.innerHTML = "";
+    pastel.forEach(function (c) {
+      var b = document.createElement("button");
+      b.type = "button";
+      b.style.background = c;
+      b.title = c;
+      b.addEventListener("click", function () {
+        var tgt = $("#themeTarget");
+        if (!tgt) return;
+        theme[tgt.value] = c;
+        applyTheme();
+      });
+      box.appendChild(b);
+    });
+    var intens = $("#intensity"); if (intens) intens.value = theme.intensity;
+    var gridI = $("#gridIntensity"); if (gridI) gridI.value = theme.gridIntensity;
+  }
+
+  /* ---------- jaarselect ---------- */
+
+  function initYearSelect() {
+    var sel = document.getElementById("yearSelect");
+    if (!sel) return;
+    // ../common/kgb_year_dropdown.js vult dezelfde select opnieuw (2020-2050)
+    // en voegt zijn eigen change-handler toe; die bewaart andere sleutels en
+    // stuurt een kgb:year-event dat hierboven wordt verwerkt. Onze handler
+    // bewaart alle sleutels en herlaadt met ?year=, zodat URL en opslag gelijk lopen.
+    if (!sel.options.length) {
+      for (var y = 2020; y <= 2050; y++) {
+        var opt = document.createElement("option");
+        opt.value = String(y);
+        opt.textContent = String(y);
+        sel.appendChild(opt);
+      }
+    }
+    sel.value = String(activeYear);
+    sel.addEventListener("change", function () {
+      var y = parseInt(sel.value, 10);
+      if (!Number.isFinite(y) || y === activeYear) return;
+      activeYear = y;
+      window.activeYear = y;
+      storeYear(y);
+      try {
+        location.href = location.pathname + "?year=" + y;
+      } catch (e) { refresh(); }
+    });
+  }
+
+  /* ---------- init ---------- */
+
+  function init() {
+    ensure();
+    buildModeToggle("invest");
+    buildModeToggle("crypto");
+
+    bindForm("addBudget", "b_date", function () {
+      state.budget.push({
+        date: val("b_date") || today(), cat: val("b_cat").trim(), desc: val("b_desc").trim(),
+        income: num(val("b_inc")), expense: num(val("b_exp"))
+      });
+    });
+    bindForm("addInvest", "i_date", function () {
+      state.investments.push({
+        date: val("i_date") || today(), name: val("i_name").trim(), qty: num(val("i_qty")),
+        buy: num(val("i_buy")), sell: num(val("i_sell")), div: num(val("i_div"))
+      });
+    });
+    bindForm("addCrypto", "c_date", function () {
+      state.crypto.push({
+        date: val("c_date") || today(), token: val("c_token").trim(), qty: num(val("c_qty")),
+        buy: num(val("c_buy")), sell: num(val("c_sell"))
+      });
+    });
+    bindForm("addAgenda", "a_date", function () {
+      state.agenda.push({
+        date: val("a_date") || today(), task: val("a_task").trim(),
+        status: val("a_status").trim(), meet: val("a_meet").trim()
+      });
+    });
+
+    bindTable("#tblBudget", "budget", null);
+    bindTable("#tblInvest", "investments", investNet);
+    bindTable("#tblCrypto", "crypto", cryptoNet);
+    bindTable("#tblAgenda", "agenda", null);
+
+    $$('input[name="ctype"]').forEach(function (r) {
+      if (r.value === chartType) r.checked = true;
+      r.addEventListener("change", function () {
+        chartType = r.value;
+        setPref({ chartType: chartType });
+        renderDashboard();
+      });
+    });
+
+    $$(".tab").forEach(function (b) {
+      b.addEventListener("click", function () {
+        $$(".tab").forEach(function (x) { x.classList.remove("active"); });
+        b.classList.add("active");
+        $$(".panel").forEach(function (p) { p.classList.remove("active"); });
+        var panel = document.getElementById(b.getAttribute("data-tab"));
+        if (panel) panel.classList.add("active");
+      });
+    });
+
+    var intensity = $("#intensity");
+    if (intensity) intensity.addEventListener("input", function (e) { theme.intensity = +e.target.value; applyTheme(); });
+    var gridIntensity = $("#gridIntensity");
+    if (gridIntensity) gridIntensity.addEventListener("input", function (e) { theme.gridIntensity = +e.target.value; applyTheme(); });
+    var themeReset = $("#themeReset");
+    if (themeReset) themeReset.addEventListener("click", function () {
+      theme = Object.assign({}, defaultTheme); applyTheme(); buildSwatches();
+    });
+    var themeSave = $("#themeSave");
+    if (themeSave) themeSave.addEventListener("click", function () {
+      try { localStorage.setItem(THEME_KEY, JSON.stringify(theme)); } catch (e) { /* negeren */ }
+      alert("Thema opgeslagen.");
+    });
+
+    applyTheme();
+    buildSwatches();
+    initYearSelect();
+    refresh();
+    persist(); // herberekende profit/loss meteen bewaren
+  }
+
+  // Voor tests en eventuele andere scripts.
+  window.KGBFinance = {
+    num: num, fmt: fmt, round2: round2, yearOf: yearOf,
+    investNet: investNet, cryptoNet: cryptoNet, totals: totals,
+    getMode: function () { return calcMode; }, setMode: setMode,
+    getActiveYear: function () { return activeYear; },
+    _setState: function (s) { state = s; ensure(); recalcAll(); },
+    _getState: function () { return state; },
+    _setActiveYear: function (y) { activeYear = y; window.activeYear = y; }
+  };
 
   if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", syncDropdown);
+    document.addEventListener("DOMContentLoaded", init);
   } else {
-    syncDropdown();
+    init();
   }
 })();
-
-
-/* KGB_COMPAT_ACTIVEYEAR */
-(function () {
-  // Sommige builds verwachten een globale activeYear
-  if (typeof window.activeYear === "undefined" || window.activeYear === null) {
-    window.activeYear = (new Date()).getFullYear();
-  }
-  // En soms bestaat yearOf ook niet (extra zekerheid)
-  if (typeof window.yearOf !== "function") {
-    window.yearOf = function (dateLike) {
-      try {
-        const d = (dateLike instanceof Date) ? dateLike : new Date(dateLike);
-        const y = d.getFullYear();
-        return Number.isFinite(y) ? y : (new Date()).getFullYear();
-      } catch (e) {
-        return (new Date()).getFullYear();
-      }
-    };
-  }
-})();
-
-/* KGB_COMPAT_YEAROF */
-(function () {
-  // Zorg dat Full niet crasht als yearOf ontbreekt
-  if (typeof window.yearOf !== "function") {
-    window.yearOf = function (dateLike) {
-      try {
-        const d = (dateLike instanceof Date) ? dateLike : new Date(dateLike);
-        const y = d.getFullYear();
-        return Number.isFinite(y) ? y : (new Date()).getFullYear();
-      } catch (e) {
-        return (new Date()).getFullYear();
-      }
-    };
-  }
-})();
-
-const KEY="kgb_finance_data_v1";
-const THEME="kgb_finance_theme_v1";
-const PREF="kgb_finance_pref_v1";
-
-const $=(s,c=document)=>c.querySelector(s);
-const $$=(s,c=document)=>Array.from(c.querySelectorAll(s));
-
-const pastel=["#A0C4FF","#BDB2FF","#FFC6FF","#9BF6FF","#FDFFB6","#CAFFBF","#FFADAD","#FFD6A5","#E4C1F9","#CDEAC0","#B9FBC0","#FFD5C2","#F7DAD9","#E2ECE9","#E6CBA8","#E4C6A1","#E8AEB7","#A0CED9","#E8D7FF","#A3D5D3","#D9E8E3","#FFF3B0","#FFCFD2","#F1E3FF","#C8E7FF","#E3F8FF","#FFEEE8","#FFE3E3","#E5FFFB","#F6E6FF","#F9D8D6","#D7F9F1","#F8E8C6","#FBE7E1","#E0F7FA","#E8F5E9","#FFEBEE","#FFFDE7","#EDE7F6","#E3F2FD","#FCE4EC","#F3E5F5","#FFECB3","#D1C4E9","#BBDEFB","#C8E6C9","#F0F4C3","#DCEDC8"];
-
-let state=load();
-let chart, chartType=(JSON.parse(localStorage.getItem(PREF)||"{}").chartType)||"line";
-
-function load(){try{return JSON.parse(localStorage.getItem(KEY)||"{}")}catch(_){return {}}}
-function ensure(){ state.budget??=[]; state.investments??=[]; state.crypto??=[]; state.agenda??=[] }
-function save(){localStorage.setItem(KEY,JSON.stringify(state)); refresh()}
-function fmt(n){return (n??0).toLocaleString('nl-BE',{minimumFractionDigits:2,maximumFractionDigits:2})}
-function num(x){if(x===undefined||x===null||x==="")return 0; const s=(x+"").replace(",","."); const n=+s; return isNaN(n)?0:n}
-function today(){return new Date().toISOString().slice(0,10)}
-function setPref(obj){localStorage.setItem(PREF,JSON.stringify({...(JSON.parse(localStorage.getItem(PREF)||"{}")),...obj}))}
-
-function totals(){
-  ensure();
-  let inc=0, exp=0, inv=0, cr=0;
-  state.budget.forEach(r=>{inc+=num(r.income); exp+=num(r.expense)});
-  state.investments.forEach(r=>{inv+=num(r.profit)-num(r.loss)});
-  state.crypto.forEach(r=>{cr+=num(r.profit)-num(r.loss)});
-  return {income:inc, expense:exp, invest:inv, crypto:cr, saldo:inc-exp}
-}
-
-function renderDashboard(){
-  const {income, expense, invest, crypto, saldo}=totals();
-
-  const elIncome=$("#totIncome"); if(elIncome) elIncome.textContent=fmt(income);
-  const elExpense=$("#totExpense"); if(elExpense) elExpense.textContent=fmt(expense);
-  const elInvest=$("#totInvest"); if(elInvest) elInvest.textContent=fmt(invest);
-  const elCrypto=$("#totCrypto"); if(elCrypto) elCrypto.textContent=fmt(crypto);
-  const elSaldo=$("#totSaldo"); if(elSaldo) elSaldo.textContent=fmt(saldo);
-
-  const canvas=$("#saldoChart");
-  if(!canvas || !window.Chart) return;
-
-  const ctx=canvas.getContext("2d");
-  if(chart) chart.destroy();
-
-  if(chartType==="pie"){
-    chart=new Chart(ctx,{
-      type:"pie",
-      data:{labels:["Inkomen","Uitgave"],datasets:[{data:[income,expense]}]},
-      options:{plugins:{legend:{position:"bottom"}}}
-    });
-  }else{
-    const labels=[], data=[]; let run=0;
-    state.budget.slice().sort((a,b)=> (a.date||"") < (b.date||"") ? -1:1 )
-      .forEach(r=>{
-        run+=num(r.income)-num(r.expense);
-        labels.push(r.date||"");
-        data.push(+run.toFixed(2));
-      });
-    chart=new Chart(ctx,{
-      type:(chartType==="bar"?"bar":"line"),
-      data:{labels,datasets:[{label:"Saldo",data,tension:.25}]},
-      options:{plugins:{legend:{display:false}},scales:{y:{beginAtZero:true}}}
-    });
-  }
-}
-
-function tr(...cells){const tr=document.createElement("tr"); tr.innerHTML=cells.join(""); return tr}
-function actionBtns(i){
-  return `<td class="actions">
-    <button data-a="up" data-i="${i}">⬆️</button>
-    <button data-a="down" data-i="${i}">⬇️</button>
-    <button data-a="del" data-i="${i}">🗑️</button>
-  </td>`;
-}
-
-function renderBudget(){
-  const tbl=$("#tblBudget"); if(!tbl) return;
-  const tb=$("#tblBudget tbody"); if(!tb) return;
-  tb.innerHTML="";
-  let running=0;
-  state.budget.forEach((r,i)=>{
-    running+=num(r.income)-num(r.expense);
-    tb.appendChild(tr(
-      `<td><input type="date" value="${r.date||""}" data-k="date" data-i="${i}"></td>`,
-      `<td><input type="text"  value="${r.cat||""}"  data-k="cat"  data-i="${i}"></td>`,
-      `<td><input type="text"  value="${r.desc||""}" data-k="desc" data-i="${i}"></td>`,
-      `<td><input type="number" step="0.01" value="${r.income??""}" data-k="income" data-i="${i}"></td>`,
-      `<td><input type="number" step="0.01" value="${r.expense??""}" data-k="expense" data-i="${i}"></td>`,
-      `<td>${fmt(running)}</td>`,
-      actionBtns(i)
-    ));
-  });
-}
-
-
-function renderInvest(){
-  const tb = document.querySelector('#tblInvest tbody');
-  if(!tb) return;
-  tb.innerHTML = '';
-  state.investments
-    .filter(r => yearOf(r.date) === activeYear)
-    .forEach((r,i)=>{
-      const tr = document.createElement('tr');
-      tr.innerHTML = `
-        <td><input type="date" value="${r.date||''}" data-k="date" data-i="${i}"></td>
-        <td><input type="text" value="${r.name||''}" data-k="name" data-i="${i}"></td>
-        <td><input type="number" step="0.0001" value="${r.qty||''}" data-k="qty" data-i="${i}"></td>
-        <td><input type="number" step="0.01" value="${r.buy||''}" data-k="buy" data-i="${i}"></td>
-        <td><input type="number" step="0.01" value="${r.sell||''}" data-k="sell" data-i="${i}"></td>
-        <td><input type="number" step="0.01" value="${r.div||''}" data-k="div" data-i="${i}"></td>
-        <td>${fmt(r.profit||0)}</td>
-        <td>${fmt(r.loss||0)}</td>
-        ${actionBtns(i)}
-      `;
-      tb.appendChild(tr);
-    });
-}
-
-
-
-function renderCrypto(){
-  const tb = document.querySelector('#tblCrypto tbody');
-  if(!tb) return;
-  tb.innerHTML = '';
-  state.crypto
-    .filter(r => yearOf(r.date) === activeYear)
-    .forEach((r,i)=>{
-      const tr = document.createElement('tr');
-      tr.innerHTML = `
-        <td><input type="date" value="${r.date||''}" data-k="date" data-i="${i}"></td>
-        <td><input type="text" value="${r.token||''}" data-k="token" data-i="${i}"></td>
-        <td><input type="number" step="0.0001" value="${r.qty||''}" data-k="qty" data-i="${i}"></td>
-        <td><input type="number" step="0.01" value="${r.buy||''}" data-k="buy" data-i="${i}"></td>
-        <td><input type="number" step="0.01" value="${r.sell||''}" data-k="sell" data-i="${i}"></td>
-        <td>${fmt(r.profit||0)}</td>
-        <td>${fmt(r.loss||0)}</td>
-        ${actionBtns(i)}
-      `;
-      tb.appendChild(tr);
-    });
-}
-
-
-function renderAgenda(){
-  const tbl=$("#tblAgenda"); if(!tbl) return;
-  const tb=$("#tblAgenda tbody"); if(!tb) return;
-  tb.innerHTML="";
-  state.agenda.forEach((r,i)=>{
-    tb.appendChild(tr(
-      `<td><input type="date" value="${r.date||""}" data-k="date" data-i="${i}"></td>`,
-      `<td><input type="text"  value="${r.task||""}" data-k="task" data-i="${i}"></td>`,
-      `<td><input type="text"  value="${r.status||""}" data-k="status" data-i="${i}"></td>`,
-      `<td><input type="text"  value="${r.meet||""}" data-k="meet" data-i="${i}"></td>`,
-      actionBtns(i)
-    ));
-  });
-}
-
-function recalcInvest(){
-  state.investments.forEach(r=>{
-    const total=(num(r.sell)-num(r.buy))*num(r.qty)+num(r.div);
-    if(total>=0){ r.profit=+total.toFixed(2); r.loss=0 }
-    else{ r.profit=0; r.loss=+(-total).toFixed(2) }
-  });
-}
-function recalcCrypto(){
-  state.crypto.forEach(r=>{
-    const total=(num(r.sell)-num(r.buy))*num(r.qty);
-    if(total>=0){ r.profit=+total.toFixed(2); r.loss=0 }
-    else{ r.profit=0; r.loss=+(-total).toFixed(2) }
-  });
-}
-
-function refresh(){
-  ensure();
-  recalcInvest(); recalcCrypto();
-  renderDashboard();
-  renderBudget();
-  renderInvest();
-  renderCrypto();
-  renderAgenda();
-}
-
-// --- init default dates (alleen als inputs bestaan) ---
-const bd=$("#b_date"); if(bd) bd.value=today();
-const id=$("#i_date"); if(id) id.value=today();
-const cd=$("#c_date"); if(cd) cd.value=today();
-const ad=$("#a_date"); if(ad) ad.value=today();
-
-// --- forms (alleen als form bestaat) ---
-const formBudget=$("#addBudget");
-if(formBudget) formBudget.addEventListener("submit",e=>{
-  e.preventDefault();
-  state.budget.push({
-    date:$("#b_date")?.value || today(),
-    cat:($("#b_cat")?.value || "").trim(),
-    desc:($("#b_desc")?.value || "").trim(),
-    income:num($("#b_inc")?.value),
-    expense:num($("#b_exp")?.value),
-  });
-  e.target.reset();
-  if($("#b_date")) $("#b_date").value=today();
-  save();
-});
-
-const formInvest=$("#addInvest");
-if(formInvest) formInvest.addEventListener("submit",e=>{
-  e.preventDefault();
-  state.investments.push({
-    date:$("#i_date")?.value || today(),
-    name:($("#i_name")?.value || "").trim(),
-    qty:num($("#i_qty")?.value),
-    buy:num($("#i_buy")?.value),
-    sell:num($("#i_sell")?.value),
-    div:num($("#i_div")?.value),
-  });
-  e.target.reset();
-  if($("#i_date")) $("#i_date").value=today();
-  save();
-});
-
-const formCrypto=$("#addCrypto");
-if(formCrypto) formCrypto.addEventListener("submit",e=>{
-  e.preventDefault();
-  state.crypto.push({
-    date:$("#c_date")?.value || today(),
-    token:($("#c_token")?.value || "").trim(),
-    qty:num($("#c_qty")?.value),
-    buy:num($("#c_buy")?.value),
-    sell:num($("#c_sell")?.value),
-  });
-  e.target.reset();
-  if($("#c_date")) $("#c_date").value=today();
-  save();
-});
-
-const formAgenda=$("#addAgenda");
-if(formAgenda) formAgenda.addEventListener("submit",e=>{
-  e.preventDefault();
-  state.agenda.push({
-    date:$("#a_date")?.value || today(),
-    task:($("#a_task")?.value || "").trim(),
-    status:($("#a_status")?.value || "").trim(),
-    meet:($("#a_meet")?.value || "").trim(),
-  });
-  e.target.reset();
-  if($("#a_date")) $("#a_date").value=today();
-  save();
-});
-
-// --- tables edit/action (alleen als table bestaat) ---
-function genericEdit(e, list){
-  const t=e.target; if(t.tagName!=="INPUT") return;
-  const i=+t.dataset.i, k=t.dataset.k; if(!Number.isInteger(i)||!k) return;
-  const isNum=["income","expense","qty","buy","sell","div"].includes(k);
-  list[i][k]=isNum?num(t.value):t.value;
-  save();
-}
-function genericAction(e,list){
-  const b=e.target.closest("button"); if(!b) return;
-  const i=+b.dataset.i, a=b.dataset.a;
-  if(a==="del"){ list.splice(i,1); save(); }
-  if(a==="up" && i>0){ [list[i-1],list[i]]=[list[i],list[i-1]]; save(); }
-  if(a==="down" && i<list.length-1){ [list[i+1],list[i]]=[list[i],list[i+1]]; save(); }
-}
-
-const tBudget=$("#tblBudget");
-if(tBudget){
-  tBudget.addEventListener("input",(e)=>genericEdit(e,state.budget));
-  tBudget.addEventListener("click",(e)=>genericAction(e,state.budget));
-}
-const tInvest=$("#tblInvest");
-if(tInvest){
-  tInvest.addEventListener("input",(e)=>genericEdit(e,state.investments));
-  tInvest.addEventListener("click",(e)=>genericAction(e,state.investments));
-}
-const tCrypto=$("#tblCrypto");
-if(tCrypto){
-  tCrypto.addEventListener("input",(e)=>genericEdit(e,state.crypto));
-  tCrypto.addEventListener("click",(e)=>genericAction(e,state.crypto));
-}
-const tAgenda=$("#tblAgenda");
-if(tAgenda){
-  tAgenda.addEventListener("input",(e)=>genericEdit(e,state.agenda));
-  tAgenda.addEventListener("click",(e)=>genericAction(e,state.agenda));
-}
-
-// --- chart type radios (als ze bestaan) ---
-$$('input[name="ctype"]').forEach(r=>{
-  if(r.value===chartType) r.checked=true;
-  r.addEventListener("change",()=>{
-    chartType=r.value;
-    setPref({chartType});
-    renderDashboard();
-  });
-});
-
-// --- GEEN demo/refresh/export/import/reset binding (knoppen zijn weg in budget-v2) ---
-// (dus ook geen crash)
-
-// --- THEMA (alleen als thema UI bestaat) ---
-function colToRgb(hex){
-  hex=(hex||"").replace('#','');
-  if(hex.length===3) hex=hex.split('').map(x=>x+x).join('');
-  const n=parseInt(hex||"000000",16);
-  return {r:(n>>16)&255,g:(n>>8)&255,b:n&255}
-}
-function adjust(hex,f){
-  const {r,g,b}=colToRgb(hex);
-  const adj=(v)=>Math.max(0,Math.min(255, Math.round(v*(f/100))));
-  return `rgb(${adj(r)}, ${adj(g)}, ${adj(b)})`;
-}
-function applyTheme(t){
-  document.documentElement.style.setProperty('--bg',adjust(t.bg,t.intensity));
-  document.documentElement.style.setProperty('--card',adjust(t.card,t.intensity));
-  document.documentElement.style.setProperty('--acc',adjust(t.acc,t.intensity));
-  document.documentElement.style.setProperty('--txt',t.txt);
-  document.documentElement.style.setProperty('--grid',adjust(t.grid,t.gridIntensity));
-}
-const defaultTheme={bg:"#f5f7ff",card:"#ffffff",acc:"#7c9cf5",txt:"#0f172a",grid:"#e2e8f0",intensity:100,gridIntensity:100};
-let theme=JSON.parse(localStorage.getItem(THEME)||"null")||defaultTheme;
-applyTheme(theme);
-
-function buildSwatches(){
-  const box=$("#swatches"); if(!box) return;
-  box.innerHTML="";
-  pastel.forEach(c=>{
-    const b=document.createElement("button");
-    b.style.background=c;
-    b.title=c;
-    b.addEventListener("click",()=>{
-      const tgt=$("#themeTarget"); if(!tgt) return;
-      const t=tgt.value;
-      theme[t==="bg"?"bg":t==="card"?"card":t==="acc"?"acc":t==="grid"?"grid":"txt"]=c;
-      applyTheme(theme);
-    });
-    box.appendChild(b);
-  });
-  const intens=$("#intensity"); if(intens) intens.value=theme.intensity;
-  const gridI=$("#gridIntensity"); if(gridI) gridI.value=theme.gridIntensity;
-}
-
-const intensity=$("#intensity");
-if(intensity) intensity.addEventListener("input",e=>{ theme.intensity=+e.target.value; applyTheme(theme); });
-
-const gridIntensity=$("#gridIntensity");
-if(gridIntensity) gridIntensity.addEventListener("input",e=>{ theme.gridIntensity=+e.target.value; applyTheme(theme); });
-
-const themeReset=$("#themeReset");
-if(themeReset) themeReset.addEventListener("click",()=>{ theme={...defaultTheme}; applyTheme(theme); buildSwatches(); });
-
-const themeSave=$("#themeSave");
-if(themeSave) themeSave.addEventListener("click",()=>{ localStorage.setItem(THEME,JSON.stringify(theme)); alert("Thema opgeslagen."); });
-
-buildSwatches();
-
-// --- tabs (dit is wat je nodig hebt) ---
-$$(".tab").forEach(b=>b.addEventListener("click",()=>{
-  $$(".tab").forEach(x=>x.classList.remove("active"));
-  b.classList.add("active");
-
-  $$(".panel").forEach(p=>p.classList.remove("active"));
-  const panel=$("#"+b.dataset.tab);
-  if(panel) panel.classList.add("active");
-}));
-
-ensure();
-refresh();
-
-
-
-
-/* END_KGB_FULL_CALC_FIX */
-(function(){
-  function norm(t){ return (t||"").replace(/\s+/g," ").trim().toLowerCase(); }
-
-  function parseMoney(v){
-    if (v === null || v === undefined) return 0;
-    let s = String(v).trim();
-    if (!s) return 0;
-    s = s.replace(/[^0-9,\.\-]/g, "");
-    const ld = s.lastIndexOf(".");
-    const lc = s.lastIndexOf(",");
-    if (ld !== -1 && lc !== -1){
-      // neem de laatste als decimal
-      if (lc > ld) s = s.replace(/\./g,"").replace(/,/g,".");
-      else s = s.replace(/,/g,"");
-    } else if (lc !== -1){
-      s = s.replace(/,/g,".");
-    }
-    const n = Number(s);
-    return Number.isFinite(n) ? n : 0;
-  }
-
-  function fmt(n){
-    const sign = n < 0 ? "-" : "";
-    n = Math.abs(n);
-    const s = n.toFixed(2);
-    const p = s.split(".");
-    let a = p[0].replace(/\B(?=(\d{3})+(?!\d))/g, ".");
-    return sign + a + "," + p[1];
-  }
-
-  function setText(el, v){
-    if (!el) return;
-    const t = String(v);
-    if ((el.textContent||"").trim() !== t) el.textContent = t;
-  }
-
-  // --------- Dashboard helpers ----------
-  function findDashValueByLabel(labelText){
-    const label = Array.from(document.querySelectorAll("*"))
-      .find(n => norm(n.textContent) === norm(labelText));
-    if (!label) return null;
-    const card = label.closest("div") || label.parentElement;
-    if (!card) return null;
-
-    // waarde zit meestal in hetzelfde kaartje en is het eerste "getal"
-    const cand = Array.from(card.querySelectorAll("div,span,p,strong,b,h1,h2,h3"))
-      .find(n => n !== label && /-?\d/.test((n.textContent||"")));
-    return cand || null;
-  }
-
-  // detecteer invest/crypto arrays in localStorage en sommeer netto op TOTAAL-basis
-  function sumNetFromStorage(kind){ // kind: "invest" of "crypto"
-    let net = 0;
-
-    function looksRow(obj){
-      if (!obj || typeof obj !== "object") return false;
-      const keys = Object.keys(obj).map(k => k.toLowerCase());
-      const hasBuy = keys.some(k => k.includes("aankoop") || k.includes("buy"));
-      const hasSell = keys.some(k => k.includes("verkoop") || k.includes("sell"));
-      const hasDiv = keys.some(k => k.includes("dividend") || k === "div");
-      const hasStock = keys.some(k => k.includes("aandeel") || k.includes("stock") || k.includes("share"));
-      const hasToken = keys.some(k => k.includes("token"));
-      if (kind === "invest") return (hasBuy || hasSell) && hasStock;
-      if (kind === "crypto") return (hasBuy || hasSell) && hasToken;
-      return false;
-    }
-
-    function getField(obj, patterns){
-      const entries = Object.entries(obj);
-      for (const [k,v] of entries){
-        const kl = k.toLowerCase();
-        if (patterns.some(p => kl === p || kl.includes(p))) return v;
-      }
-      return 0;
-    }
-
-    for (let i=0; i<localStorage.length; i++){
-      const key = localStorage.key(i);
-      if (!key) continue;
-
-      let raw;
-      try { raw = localStorage.getItem(key); } catch(e){ continue; }
-      if (!raw || raw[0] !== "[") continue;
-
-      let arr;
-      try { arr = JSON.parse(raw); } catch(e){ continue; }
-      if (!Array.isArray(arr) || !arr.length) continue;
-
-      if (!arr.some(looksRow)) continue;
-
-      for (const row of arr){
-        if (!looksRow(row)) continue;
-        const aankoop = parseMoney(getField(row, ["aankoop","buy","purchase"]));
-        const verkoop = parseMoney(getField(row, ["verkoop","sell","sale"]));
-        const dividend = parseMoney(getField(row, ["dividend","div"]));
-        net += (verkoop + dividend) - aankoop;  // ✅ totaalbasis
-      }
-    }
-    return net;
-  }
-
-  // --------- Table recalc (Beleggingen + Crypto) ----------
-  function recalcTable(sectionTitle){
-    // zoekt de sectie op titel (Beleggingen/Crypto) en rekent elke rij opnieuw
-    const heading = Array.from(document.querySelectorAll("h1,h2,h3,div,b,strong"))
-      .find(n => norm(n.textContent) === norm(sectionTitle));
-    if (!heading) return;
-
-    const root = heading.closest("section") || heading.parentElement || document;
-    const table = root.querySelector("table");
-    if (!table) return;
-
-    const ths = Array.from(table.querySelectorAll("thead th, th")).map(th => norm(th.textContent));
-    const col = (name) => ths.findIndex(x => x === norm(name));
-
-    const iAankoop = col("aankoop");
-    const iVerkoop = col("verkoop");
-    const iDividend = col("dividend");
-    const iWinst = col("winst");
-    const iVerlies = col("verlies");
-
-    if (iAankoop < 0 || iVerkoop < 0 || iWinst < 0 || iVerlies < 0) return;
-
-    const rows = Array.from(table.querySelectorAll("tbody tr"));
-    for (const tr of rows){
-      const tds = Array.from(tr.querySelectorAll("td"));
-      if (!tds.length) continue;
-
-      const vA = parseMoney((tds[iAankoop]?.querySelector("input")||{}).value);
-      const vV = parseMoney((tds[iVerkoop]?.querySelector("input")||{}).value);
-      const vD = iDividend >= 0 ? parseMoney((tds[iDividend]?.querySelector("input")||{}).value) : 0;
-
-      const net = (vV + vD) - vA; // ✅ totaalbasis
-      const winst = net > 0 ? net : 0;
-      const verlies = net < 0 ? -net : 0;
-
-      setText(tds[iWinst], fmt(winst));
-      setText(tds[iVerlies], fmt(verlies));
-    }
-  }
-
-  function forceDashboard(){
-    // bereken uit storage (betrouwbaarst). Als 0, laat het toch gewoon zetten.
-    const inv = sumNetFromStorage("invest");
-    const cry = sumNetFromStorage("crypto");
-
-    const invNode = findDashValueByLabel("Beleggingen (netto)");
-    const cryNode = findDashValueByLabel("Crypto (netto)");
-
-    if (invNode) setText(invNode, fmt(inv));
-    if (cryNode) setText(cryNode, fmt(cry));
-  }
-
-  function tick(){
-    recalcTable("Beleggingen");
-    recalcTable("Crypto");
-    forceDashboard();
-  }
-
-  // realtime
-  document.addEventListener("input", tick, true);
-  document.addEventListener("change", tick, true);
-  window.addEventListener("focus", tick);
-  document.addEventListener("visibilitychange", tick);
-  setInterval(tick, 250);
-
-  // eerste run
-  tick();
-})();
-
-
-
-
-
-(function(){
-  function norm(s){ return (s||"").toString().trim().toLowerCase(); }
-
-  function parseMoney(v){
-    if (v===null || v===undefined) return 0;
-    let s = String(v).trim();
-    if (!s) return 0;
-    s = s.replace(/[^0-9,\.\-]/g,"");
-    const ld = s.lastIndexOf(".");
-    const lc = s.lastIndexOf(",");
-    if (ld !== -1 && lc !== -1){
-      if (lc > ld) s = s.replace(/\./g,"").replace(/,/g,".");
-      else s = s.replace(/,/g,"");
-    } else if (lc !== -1){
-      s = s.replace(/,/g,".");
-    }
-    const n = Number(s);
-    return Number.isFinite(n) ? n : 0;
-  }
-
-  function fmt(n){
-    const sign = n < 0 ? "-" : "";
-    n = Math.abs(n);
-    const s = n.toFixed(2).split(".");
-    const a = s[0].replace(/\B(?=(\d{3})+(?!\d))/g,".");
-    return sign + a + "," + s[1];
-  }
-
-  function setCellText(td, txt){
-    if (!td) return;
-    const t = String(txt);
-    if ((td.textContent||"").trim() !== t) td.textContent = t;
-  }
-
-  function findDashValueByLabel(label){
-    const nodes = Array.from(document.querySelectorAll("*"));
-    const lab = nodes.find(n => norm(n.textContent) === norm(label));
-    if (!lab) return null;
-    const card = lab.closest("div") || lab.parentElement;
-    if (!card) return null;
-    const val = Array.from(card.querySelectorAll("div,span,p,strong,b,h1,h2,h3"))
-      .find(n => n !== lab && /-?\d/.test((n.textContent||"")));
-    return val || null;
-  }
-
-  function recalcVisibleTable(sectionTitle){
-    const heading = Array.from(document.querySelectorAll("h1,h2,h3,div,b,strong"))
-      .find(n => norm(n.textContent) === norm(sectionTitle));
-    if (!heading) return { net: 0 };
-
-    const root = heading.closest("section") || heading.parentElement || document;
-    const table = root.querySelector("table");
-    if (!table) return { net: 0 };
-
-    const ths = Array.from(table.querySelectorAll("thead th, th")).map(th => norm(th.textContent));
-    const col = (name) => ths.findIndex(x => x === norm(name));
-
-    const iAankoop = col("aankoop");
-    const iVerkoop = col("verkoop");
-    const iDividend = col("dividend");
-    const iWinst = col("winst");
-    const iVerlies = col("verlies");
-
-    if (iAankoop < 0 || iVerkoop < 0 || iWinst < 0 || iVerlies < 0) return { net: 0 };
-
-    let totalNet = 0;
-    const rows = Array.from(table.querySelectorAll("tbody tr"));
-
-    for (const tr of rows){
-      const tds = Array.from(tr.querySelectorAll("td"));
-      if (!tds.length) continue;
-
-      const aankoop = parseMoney((tds[iAankoop]?.querySelector("input")||{}).value);
-      const verkoop = parseMoney((tds[iVerkoop]?.querySelector("input")||{}).value);
-      const dividend = iDividend >= 0 ? parseMoney((tds[iDividend]?.querySelector("input")||{}).value) : 0;
-
-      const net = (verkoop + dividend) - aankoop;   // ✅ cashflow per rij
-      totalNet += net;
-
-      const winst = net > 0 ? net : 0;
-      const verlies = net < 0 ? -net : 0;
-
-      setCellText(tds[iWinst], fmt(winst));
-      setCellText(tds[iVerlies], fmt(verlies));
-    }
-
-    return { net: totalNet };
-  }
-
-  function tick(){
-    // Als je op Beleggingen bent: bereken daaruit
-    const inv = recalcVisibleTable("Beleggingen").net;
-    const cry = recalcVisibleTable("Crypto").net;
-
-    // onthoud laatste totals zodat dashboard ze kan tonen als je switcht van tab
-    window.__KGB_FULL_LAST_INV = inv;
-    window.__KGB_FULL_LAST_CRY = cry;
-
-    const invNode = findDashValueByLabel("Beleggingen (netto)");
-    const cryNode = findDashValueByLabel("Crypto (netto)");
-
-    if (invNode) invNode.textContent = fmt(window.__KGB_FULL_LAST_INV || 0);
-    if (cryNode) cryNode.textContent = fmt(window.__KGB_FULL_LAST_CRY || 0);
-  }
-
-  document.addEventListener("input", tick, true);
-  document.addEventListener("change", tick, true);
-  window.addEventListener("focus", tick);
-  document.addEventListener("visibilitychange", tick);
-  setInterval(tick, 250);
-  tick();
-})();
-
-
-
-
-/* KGB_FULL_MODE_TOGGLE_V7
-   - Toggle: "Per stuk" vs "Totaal"
-   - Per stuk: bedrag * aantal
-   - Totaal: bedrag zoals ingevoerd
-   - Netto rij = (verkoop + dividend - aankoop)
-*/
-(function(){
-  const LS_KEY = "kgb_full_value_mode_v7"; // "per" | "total"
-  function getMode(){ return (localStorage.getItem(LS_KEY) || "per"); }
-  function setMode(m){ localStorage.setItem(LS_KEY, m); }
-
-  function norm(s){ return (s||"").toString().trim().toLowerCase(); }
-
-  function parseMoney(v){
-    if (v===null || v===undefined) return 0;
-    let s = String(v).trim();
-    if (!s) return 0;
-    s = s.replace(/[^0-9,\.\-]/g,"");
-    const ld = s.lastIndexOf(".");
-    const lc = s.lastIndexOf(",");
-    if (ld !== -1 && lc !== -1){
-      if (lc > ld) s = s.replace(/\./g,"").replace(/,/g,".");
-      else s = s.replace(/,/g,"");
-    } else if (lc !== -1){
-      s = s.replace(/,/g,".");
-    }
-    const n = Number(s);
-    return Number.isFinite(n) ? n : 0;
-  }
-
-  function fmt(n){
-    const sign = n < 0 ? "-" : "";
-    n = Math.abs(n);
-    const s = n.toFixed(2).split(".");
-    const a = s[0].replace(/\B(?=(\d{3})+(?!\d))/g,".");
-    return sign + a + "," + s[1];
-  }
-
-  function setCellText(td, txt){
-    if (!td) return;
-    const t = String(txt);
-    if ((td.textContent||"").trim() !== t) td.textContent = t;
-  }
-
-  function ensureToggleNearTitle(sectionTitle){
-    const heading = Array.from(document.querySelectorAll("h1,h2,h3,div,b,strong"))
-      .find(n => norm(n.textContent) === norm(sectionTitle));
-    if (!heading) return;
-
-    const root = heading.closest("section") || heading.parentElement || document;
-    if (root.querySelector("[data-kgb-toggle='mode']")) return;
-
-    const wrap = document.createElement("div");
-    wrap.style.display = "flex";
-    wrap.style.gap = "10px";
-    wrap.style.alignItems = "center";
-    wrap.style.margin = "10px 0 8px 0";
-    wrap.style.flexWrap = "wrap";
-
-    const label = document.createElement("div");
-    label.textContent = "Berekening:";
-    label.style.fontWeight = "600";
-
-    const btnPer = document.createElement("button");
-    btnPer.textContent = "Per stuk";
-    btnPer.style.padding = "6px 10px";
-    btnPer.style.borderRadius = "10px";
-    btnPer.style.border = "1px solid rgba(0,0,0,.15)";
-    btnPer.style.cursor = "pointer";
-
-    const btnTot = document.createElement("button");
-    btnTot.textContent = "Totaal";
-    btnTot.style.padding = "6px 10px";
-    btnTot.style.borderRadius = "10px";
-    btnTot.style.border = "1px solid rgba(0,0,0,.15)";
-    btnTot.style.cursor = "pointer";
-
-    function paint(){
-      const m = getMode();
-      btnPer.style.opacity = (m==="per") ? "1" : ".5";
-      btnTot.style.opacity = (m==="total") ? "1" : ".5";
-    }
-    btnPer.onclick = () => { setMode("per"); paint(); tick(); };
-    btnTot.onclick = () => { setMode("total"); paint(); tick(); };
-
-    wrap.setAttribute("data-kgb-toggle","mode");
-    wrap.appendChild(label);
-    wrap.appendChild(btnPer);
-    wrap.appendChild(btnTot);
-
-    // plaats onder titel en boven inputvelden
-    const after = heading.nextElementSibling;
-    if (after) after.parentElement.insertBefore(wrap, after);
-    else heading.parentElement.appendChild(wrap);
-
-    paint();
-  }
-
-  function findDashValueByLabel(labelText){
-    const nodes = Array.from(document.querySelectorAll("*"));
-    const lab = nodes.find(n => norm(n.textContent) === norm(labelText));
-    if (!lab) return null;
-    const card = lab.closest("div") || lab.parentElement;
-    if (!card) return null;
-    const val = Array.from(card.querySelectorAll("div,span,p,strong,b,h1,h2,h3"))
-      .find(n => n !== lab && /-?\d/.test((n.textContent||"")));
-    return val || null;
-  }
-
-  function recalcVisibleTable(sectionTitle){
-    const heading = Array.from(document.querySelectorAll("h1,h2,h3,div,b,strong"))
-      .find(n => norm(n.textContent) === norm(sectionTitle));
-    if (!heading) return { net: 0 };
-
-    const root = heading.closest("section") || heading.parentElement || document;
-    const table = root.querySelector("table");
-    if (!table) return { net: 0 };
-
-    const ths = Array.from(table.querySelectorAll("thead th, th")).map(th => norm(th.textContent));
-    const col = (name) => ths.findIndex(x => x === norm(name));
-
-    const iAantal   = col("aantal");
-    const iAankoop  = col("aankoop");
-    const iVerkoop  = col("verkoop");
-    const iDividend = col("dividend");
-    const iWinst    = col("winst");
-    const iVerlies  = col("verlies");
-
-    if (iAankoop < 0 || iVerkoop < 0 || iWinst < 0 || iVerlies < 0) return { net: 0 };
-
-    const mode = getMode(); // "per" of "total"
-    let totalNet = 0;
-    const rows = Array.from(table.querySelectorAll("tbody tr"));
-
-    for (const tr of rows){
-      const tds = Array.from(tr.querySelectorAll("td"));
-      if (!tds.length) continue;
-
-      const qty = iAantal >= 0 ? parseMoney((tds[iAantal]?.querySelector("input")||{}).value) : 1;
-      const mult = (mode === "per" ? (qty || 1) : 1);
-
-      const aankoop = parseMoney((tds[iAankoop]?.querySelector("input")||{}).value) * mult;
-      const verkoop = parseMoney((tds[iVerkoop]?.querySelector("input")||{}).value) * mult;
-      const dividend = iDividend >= 0 ? parseMoney((tds[iDividend]?.querySelector("input")||{}).value) : 0;
-
-      const net = (verkoop + dividend) - aankoop;
-      totalNet += net;
-
-      const winst = net > 0 ? net : 0;
-      const verlies = net < 0 ? -net : 0;
-
-      setCellText(tds[iWinst], fmt(winst));
-      setCellText(tds[iVerlies], fmt(verlies));
-    }
-
-    return { net: totalNet };
-  }
-
-  function tick(){
-    ensureToggleNearTitle("Beleggingen");
-    ensureToggleNearTitle("Crypto");
-
-    const inv = recalcVisibleTable("Beleggingen").net;
-    const cry = recalcVisibleTable("Crypto").net;
-
-    window.__KGB_FULL_LAST_INV = inv;
-    window.__KGB_FULL_LAST_CRY = cry;
-
-    const invNode = findDashValueByLabel("Beleggingen (netto)");
-    const cryNode = findDashValueByLabel("Crypto (netto)");
-    if (invNode) invNode.textContent = fmt(inv || 0);
-    if (cryNode) cryNode.textContent = fmt(cry || 0);
-  }
-
-  document.addEventListener("input", tick, true);
-  document.addEventListener("change", tick, true);
-  window.addEventListener("focus", tick);
-  document.addEventListener("visibilitychange", tick);
-  setInterval(tick, 300);
-  tick();
-})();
-
