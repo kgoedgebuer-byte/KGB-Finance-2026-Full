@@ -250,7 +250,13 @@
   }
 
   function inputCell(type, value, k, i, step) {
-    return '<td><input type="' + type + '"' + (step ? ' step="' + step + '"' : "") +
+    // Getallen als tekst met decimaal toetsenbord: type=number weigert een
+    // komma (12,50) op veel telefoons, waardoor invullen stil mislukt.
+    // num() parseert Belgische notatie (1.234,56) zelf.
+    var attrs = type === "number"
+      ? ' type="text" inputmode="decimal" autocomplete="off"'
+      : ' type="' + type + '"';
+    return '<td><input' + attrs +
       ' value="' + esc(value === undefined || value === null ? "" : value) +
       '" data-k="' + k + '" data-i="' + i + '"></td>';
   }
@@ -484,8 +490,19 @@
     if (!form) return;
     var dateEl = document.getElementById(dateId);
     if (dateEl && !dateEl.value) dateEl.value = today();
+    // Eigen controle i.p.v. browservalidatie: die faalt op de telefoon
+    // soms stil (bubbel buiten beeld), waardoor toevoegen niets lijkt te doen.
+    form.setAttribute("novalidate", "");
     form.addEventListener("submit", function (e) {
       e.preventDefault();
+      var missing = $$("[required]", form).filter(function (el) {
+        return !String(el.value || "").trim();
+      });
+      if (missing.length) {
+        alert("Vul eerst de verplichte velden in (datum, naam en aantal).");
+        try { missing[0].focus(); } catch (err) { /* negeren */ }
+        return;
+      }
       build();
       form.reset();
       if (dateEl) dateEl.value = today();

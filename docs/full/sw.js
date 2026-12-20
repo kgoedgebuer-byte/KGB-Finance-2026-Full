@@ -1,9 +1,9 @@
 /* KGB Finance (Full) service worker.
- * v11: netwerk-eerst voor pagina/code zodat een nieuwe app.js/index.html
+ * v12: netwerk-eerst voor pagina/code zodat een nieuwe app.js/index.html
  * meteen wordt opgehaald; cache alleen als offline-terugval.
  * (v10 was cache-eerst en kon de oude index.html met oude app.js vasthouden.)
  */
-const CACHE = 'kgb-full-v11';
+const CACHE = 'kgb-full-v12';
 const SHELL = ['./', './index.html', './manifest.webmanifest'];
 
 self.addEventListener('install', e => {

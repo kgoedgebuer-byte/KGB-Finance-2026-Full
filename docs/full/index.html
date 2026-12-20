@@ -18,7 +18,7 @@
   <link rel="manifest" href="manifest.webmanifest?v=1766396862"><meta name="theme-color" content="#7c9cf5"><link rel="stylesheet" href="styles.css?v=pwa-20251220194252" />
 
   <script defer src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
-  <script defer src="app.js?v=20261219"></script>
+  <script defer src="app.js?v=20261220"></script>
 
   <!-- Jaar dropdown injectie -->
   <script defer src="../common/kgb_year_dropdown.js"></script>
@@ -73,8 +73,8 @@
       <input id="b_date" type="date" required />
       <input id="b_cat" type="text" placeholder="Categorie" required />
       <input id="b_desc" type="text" placeholder="Omschrijving" />
-      <input id="b_inc" type="number" step="0.01" inputmode="decimal" placeholder="Inkomen">
-      <input id="b_exp" type="number" step="0.01" inputmode="decimal" placeholder="Uitgave">
+      <input id="b_inc" type="text" inputmode="decimal" autocomplete="off" placeholder="Inkomen">
+      <input id="b_exp" type="text" inputmode="decimal" autocomplete="off" placeholder="Uitgave">
       <button type="submit">➕ Toevoegen</button>
     </form>
     <div class="tableWrap">
@@ -92,10 +92,10 @@
     <form id="addInvest" class="addForm">
       <input id="i_date" type="date" required />
       <input id="i_name" type="text" placeholder="Aandeel" required />
-      <input id="i_qty" type="number" step="0.0001" inputmode="decimal" placeholder="Aantal" required />
-      <input id="i_buy" type="number" step="0.01" inputmode="decimal" placeholder="Aankoop (totaal)">
-      <input id="i_sell" type="number" step="0.01" inputmode="decimal" placeholder="Verkoop (totaal)">
-      <input id="i_div" type="number" step="0.01" inputmode="decimal" placeholder="Dividend (totaal)">
+      <input id="i_qty" type="text" inputmode="decimal" autocomplete="off" placeholder="Aantal" required />
+      <input id="i_buy" type="text" inputmode="decimal" autocomplete="off" placeholder="Aankoop (totaal)">
+      <input id="i_sell" type="text" inputmode="decimal" autocomplete="off" placeholder="Verkoop (totaal)">
+      <input id="i_div" type="text" inputmode="decimal" autocomplete="off" placeholder="Dividend (totaal)">
       <button type="submit">➕ Toevoegen</button>
     </form>
     <div class="tableWrap">
@@ -113,9 +113,9 @@
     <form id="addCrypto" class="addForm">
       <input id="c_date" type="date" required />
       <input id="c_token" type="text" placeholder="Token" required />
-      <input id="c_qty" type="number" step="0.0001" inputmode="decimal" placeholder="Aantal" required />
-      <input id="c_buy" type="number" step="0.01" inputmode="decimal" placeholder="Aankoop (totaal)">
-      <input id="c_sell" type="number" step="0.01" inputmode="decimal" placeholder="Verkoop (totaal)">
+      <input id="c_qty" type="text" inputmode="decimal" autocomplete="off" placeholder="Aantal" required />
+      <input id="c_buy" type="text" inputmode="decimal" autocomplete="off" placeholder="Aankoop (totaal)">
+      <input id="c_sell" type="text" inputmode="decimal" autocomplete="off" placeholder="Verkoop (totaal)">
       <button type="submit">➕ Toevoegen</button>
     </form>
     <div class="tableWrap">
@@ -178,12 +178,19 @@
   </section>
 </main>
 
-<footer><small>© KGB Finance 2025</small></footer>
+<footer><small>© KGB Finance 2025 · versie 2026-12-20</small></footer>
 
 <script>
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => {
       navigator.serviceWorker.register('./sw.js', { scope: './' });
+      // Oude registraties (service-worker.js) meteen op updates controleren,
+      // zodat een vastgelopen oude cache zichzelf herstelt.
+      if (navigator.serviceWorker.getRegistrations) {
+        navigator.serviceWorker.getRegistrations().then(regs => {
+          regs.forEach(r => { try { r.update(); } catch (e) {} });
+        }).catch(() => {});
+      }
     });
   }
 </script>
