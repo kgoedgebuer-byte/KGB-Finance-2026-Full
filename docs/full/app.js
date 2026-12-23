@@ -515,7 +515,11 @@
   /* ---------- thema ---------- */
 
   var pastel = ["#A0C4FF", "#BDB2FF", "#FFC6FF", "#9BF6FF", "#FDFFB6", "#CAFFBF", "#FFADAD", "#FFD6A5", "#E4C1F9", "#CDEAC0", "#B9FBC0", "#FFD5C2", "#F7DAD9", "#E2ECE9", "#E6CBA8", "#E4C6A1", "#E8AEB7", "#A0CED9", "#E8D7FF", "#A3D5D3", "#D9E8E3", "#FFF3B0", "#FFCFD2", "#F1E3FF", "#C8E7FF", "#E3F8FF", "#FFEEE8", "#FFE3E3", "#E5FFFB", "#F6E6FF", "#F9D8D6", "#D7F9F1", "#F8E8C6", "#FBE7E1", "#E0F7FA", "#E8F5E9", "#FFEBEE", "#FFFDE7", "#EDE7F6", "#E3F2FD", "#FCE4EC", "#F3E5F5", "#FFECB3", "#D1C4E9", "#BBDEFB", "#C8E6C9", "#F0F4C3", "#DCEDC8"];
-  var defaultTheme = { bg: "#f5f7ff", card: "#ffffff", acc: "#7c9cf5", txt: "#0f172a", grid: "#e2e8f0", intensity: 100, gridIntensity: 100 };
+  var defaultTheme = { bg: "#f5f7ff", bg2: "#eaf6ff", card: "#ffffff", acc: "#7c9cf5", accStrong: "#3b82f6", bar: "", txt: "#0f172a", grid: "#e2e8f0", intensity: 100, gridIntensity: 100 };
+  // Pastel-preset (SmartShop): zachte roze achtergrond, roze balk/rand,
+  // witte kaarten, turquoise accenten, donkere tekst. Alleen kleuren;
+  // gegevens en berekeningen blijven ongemoeid.
+  var pastelPreset = { bg: "#FCE4EC", bg2: "#FFF3F8", card: "#ffffff", acc: "#26C6DA", accStrong: "#00838F", bar: "#F48FB1", txt: "#263238", grid: "#F48FB1", intensity: 100, gridIntensity: 100 };
   var theme = defaultTheme;
   try { theme = Object.assign({}, defaultTheme, JSON.parse(localStorage.getItem(THEME_KEY) || "null") || {}); } catch (e) { theme = defaultTheme; }
 
@@ -530,10 +534,25 @@
   function applyTheme() {
     var root = document.documentElement.style;
     root.setProperty("--bg", adjust(theme.bg, theme.intensity));
+    root.setProperty("--bg2", adjust(theme.bg2 || theme.bg, theme.intensity));
     root.setProperty("--card", adjust(theme.card, theme.intensity));
     root.setProperty("--acc", adjust(theme.acc, theme.intensity));
+    root.setProperty("--acc-strong", adjust(theme.accStrong || theme.acc, theme.intensity));
     root.setProperty("--txt", theme.txt);
     root.setProperty("--grid", adjust(theme.grid, theme.gridIntensity));
+    var barEl = document.querySelector(".bar");
+    if (barEl) {
+      barEl.style.background = theme.bar ? adjust(theme.bar, theme.intensity) : "";
+      barEl.style.borderBottom = theme.bar ? "2px solid " + adjust(theme.bar, theme.intensity) : "";
+    }
+    var metaColor = theme.bar || theme.acc || "#7c9cf5";
+    var meta = document.querySelector('meta[name="theme-color"]');
+    if (meta && meta.getAttribute("content") !== metaColor) {
+      var fresh = document.createElement("meta");
+      fresh.setAttribute("name", "theme-color");
+      fresh.setAttribute("content", metaColor);
+      meta.parentNode.replaceChild(fresh, meta);
+    }
   }
 
   function buildSwatches() {
@@ -549,6 +568,7 @@
         var tgt = $("#themeTarget");
         if (!tgt) return;
         theme[tgt.value] = c;
+        if (tgt.value === "acc") theme.accStrong = c;
         applyTheme();
       });
       box.appendChild(b);
@@ -647,6 +667,12 @@
     if (intensity) intensity.addEventListener("input", function (e) { theme.intensity = +e.target.value; applyTheme(); });
     var gridIntensity = $("#gridIntensity");
     if (gridIntensity) gridIntensity.addEventListener("input", function (e) { theme.gridIntensity = +e.target.value; applyTheme(); });
+    var themePastel = $("#themePastel");
+    if (themePastel) themePastel.addEventListener("click", function () {
+      theme = Object.assign({}, pastelPreset); applyTheme(); buildSwatches();
+      try { localStorage.setItem(THEME_KEY, JSON.stringify(theme)); } catch (e) { /* negeren */ }
+      alert("Pastelthema aangezet en opgeslagen.");
+    });
     var themeReset = $("#themeReset");
     if (themeReset) themeReset.addEventListener("click", function () {
       theme = Object.assign({}, defaultTheme); applyTheme(); buildSwatches();
