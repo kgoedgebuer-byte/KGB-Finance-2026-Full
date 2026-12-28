@@ -3,11 +3,11 @@
  * meteen wordt opgehaald; cache alleen als offline-terugval.
  * (v10 was cache-eerst en kon de oude index.html met oude app.js vasthouden.)
  */
-const CACHE = 'kgb-full-v13';
+const CACHE = 'kgb-full-v14';
 const SHELL = ['./', './index.html', './manifest.webmanifest'];
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)));
 });
 
 self.addEventListener('activate', e => {
@@ -31,4 +31,11 @@ self.addEventListener('fetch', e => {
       })
       .catch(() => caches.match(e.request).then(r => r || caches.match('./index.html')))
   );
+});
+
+/* Updatebalk (2026-12-28): activeer pas na tik op 'Bijwerken'. */
+self.addEventListener("message", (event) => {
+  if (event.data && (event.data.type === "SKIP_WAITING" || event.data === "skipWaiting")) {
+    self.skipWaiting();
+  }
 });
