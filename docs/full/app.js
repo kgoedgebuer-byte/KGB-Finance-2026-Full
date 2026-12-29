@@ -515,7 +515,9 @@
   /* ---------- thema ---------- */
 
   var pastel = ["#A0C4FF", "#BDB2FF", "#FFC6FF", "#9BF6FF", "#FDFFB6", "#CAFFBF", "#FFADAD", "#FFD6A5", "#E4C1F9", "#CDEAC0", "#B9FBC0", "#FFD5C2", "#F7DAD9", "#E2ECE9", "#E6CBA8", "#E4C6A1", "#E8AEB7", "#A0CED9", "#E8D7FF", "#A3D5D3", "#D9E8E3", "#FFF3B0", "#FFCFD2", "#F1E3FF", "#C8E7FF", "#E3F8FF", "#FFEEE8", "#FFE3E3", "#E5FFFB", "#F6E6FF", "#F9D8D6", "#D7F9F1", "#F8E8C6", "#FBE7E1", "#E0F7FA", "#E8F5E9", "#FFEBEE", "#FFFDE7", "#EDE7F6", "#E3F2FD", "#FCE4EC", "#F3E5F5", "#FFECB3", "#D1C4E9", "#BBDEFB", "#C8E6C9", "#F0F4C3", "#DCEDC8"];
-  var defaultTheme = { bg: "#f5f7ff", bg2: "#eaf6ff", card: "#ffffff", acc: "#7c9cf5", accStrong: "#3b82f6", bar: "", txt: "#0f172a", grid: "#e2e8f0", intensity: 100, gridIntensity: 100 };
+  // Professionele standaard (2026-12-29): rustig groen/blauw financieel.
+  // Alleen voor wie nog geen thema bewaarde; bestaande keuze blijft staan.
+  var defaultTheme = { bg: "#e9f2ee", bg2: "#e0ebf5", card: "#ffffff", acc: "#2f9e7e", accStrong: "#147a5e", bar: "#d7ebdf", txt: "#10231c", grid: "#c9ddd2", intensity: 100, gridIntensity: 100 };
   // Pastel-preset (SmartShop): zachte roze achtergrond, roze balk/rand,
   // witte kaarten, turquoise accenten, donkere tekst. Alleen kleuren;
   // gegevens en berekeningen blijven ongemoeid.
@@ -545,7 +547,7 @@
       barEl.style.background = theme.bar ? adjust(theme.bar, theme.intensity) : "";
       barEl.style.borderBottom = theme.bar ? "2px solid " + adjust(theme.bar, theme.intensity) : "";
     }
-    var metaColor = theme.bar || theme.acc || "#7c9cf5";
+    var metaColor = theme.bar || theme.acc || "#147a5e";
     var meta = document.querySelector('meta[name="theme-color"]');
     if (meta && meta.getAttribute("content") !== metaColor) {
       var fresh = document.createElement("meta");
@@ -676,6 +678,14 @@
     var themeReset = $("#themeReset");
     if (themeReset) themeReset.addEventListener("click", function () {
       theme = Object.assign({}, defaultTheme); applyTheme(); buildSwatches();
+    });
+    var themeCustom = $("#themeCustom");
+    if (themeCustom) themeCustom.addEventListener("input", function () {
+      var tgt = $("#themeTarget");
+      if (!tgt) return;
+      theme[tgt.value] = themeCustom.value;
+      if (tgt.value === "acc") theme.accStrong = themeCustom.value;
+      applyTheme();
     });
     var themeSave = $("#themeSave");
     if (themeSave) themeSave.addEventListener("click", function () {

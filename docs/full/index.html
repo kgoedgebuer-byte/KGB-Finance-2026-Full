@@ -15,16 +15,34 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
   <title>KGB Finance 2025 — Web (Full)</title>
 
-  <link rel="manifest" href="manifest.webmanifest?v=1766396862"><meta name="theme-color" content="#7c9cf5"><link rel="stylesheet" href="styles.css?v=pwa-20251220194252" />
+  <link rel="manifest" href="manifest.webmanifest?v=1766396862"><meta name="theme-color" content="#d7ebdf"><link rel="stylesheet" href="styles.css?v=pwa-20251220194252" />
 
   <script defer src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
-  <script defer src="app.js?v=20261223"></script>
+  <script defer src="app.js?v=20261229"></script>
 
   <!-- Jaar dropdown injectie -->
   <script defer src="../common/kgb_year_dropdown.js"></script>
 
 <link rel="icon" href="icons/icon-192-maskable-1766396862.png" type="image/png">
 <link rel="icon" href="icons/icon-192-1766401076.png">
+<style>
+/* Professionele afwerking (2026-12-29, v15): rustig groen/blauw bovenop het
+   gekozen thema. Alleen vormgeving; gegevens en berekeningen ongemoeid. */
+.bar{border-radius:0 0 20px 20px;box-shadow:0 8px 24px rgba(16,35,28,.10);margin-bottom:10px}
+.bar h1{letter-spacing:.01em}
+.tab{font-weight:600}
+.tab.active{box-shadow:0 6px 16px rgba(16,35,28,.18)}
+#kleurenBtn{border:1px dashed var(--acc);color:inherit;background:transparent;border-radius:999px;padding:8px 14px;cursor:pointer;font-weight:700}
+.card{border-top:4px solid var(--acc)}
+.card .v{font-variant-numeric:tabular-nums}
+#totSaldo{font-size:28px}
+thead th{background:var(--bg2)}
+tbody tr:nth-child(even){background:rgba(127,160,145,.07)}
+td,th{font-variant-numeric:tabular-nums}
+.themeBox{border-top:4px solid var(--acc)}
+.swatches button{border-radius:50%;width:32px;height:32px}
+#themeCustom{width:56px;height:40px;padding:2px;vertical-align:middle;cursor:pointer}
+</style>
 </head>
 
 <body>
@@ -38,6 +56,7 @@
     <button data-tab="crypto" class="tab">Crypto</button>
     <button data-tab="agenda" class="tab">Agenda</button>
 <button data-tab="theme" class="tab">Thema</button>
+<button id="kleurenBtn" type="button" aria-label="Kleuren kiezen">🎨 Kleuren</button>
 
     <!-- Jaar selector komt hier -->
     <span id="yearMount"></span>
@@ -164,6 +183,10 @@
   </label>
 
   <div id="swatches" class="swatches"></div>
+  <label>Eigen kleur voor het gekozen onderdeel:
+    <input id="themeCustom" type="color" value="#2f9e7e">
+  </label>
+  <p class="muted">Tik een pastelbolletje of kies een eigen kleur, en tik daarna op Opslaan. Je keuze blijft op dit toestel bewaard.</p>
 
   <div class="sliders">
     <label>Intensiteit <input id="intensity" type="range" min="50" max="150" value="100"></label>
@@ -179,7 +202,21 @@
   </section>
 </main>
 
-<footer><small>© KGB Finance 2025 · versie 2026-12-28 · updatebalk</small></footer>
+<footer><small>© KGB Finance 2025 · versie 2026-12-29 · v15 · updatebalk</small></footer>
+<script>
+/* 🎨 Kleuren (2026-12-29): opent het compacte kleurenpaneel (Thema-tab).
+   Kleuren staan niet op het hoofdscherm; gegevens blijven ongemoeid. */
+(function(){
+  var btn=document.getElementById("kleurenBtn");
+  if(!btn) return;
+  btn.addEventListener("click",function(){
+    var tab=document.querySelector('[data-tab="theme"]');
+    if(tab) tab.click();
+    var panel=document.getElementById("theme");
+    if(panel) panel.scrollIntoView({behavior:"smooth",block:"start"});
+  });
+})();
+</script>
 
 <script>
   if ('serviceWorker' in navigator) {
