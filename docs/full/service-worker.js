@@ -8,7 +8,7 @@
  * De pagina registreert daarna sw.js als definitieve service worker.
  * Gegevens in localStorage worden niet aangeraakt.
  */
-const CACHE = 'kgb-full-v15';
+const CACHE = 'kgb-full-v16';
 const SHELL = ['./', './index.html', './manifest.webmanifest'];
 
 self.addEventListener('install', e => {

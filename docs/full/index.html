@@ -15,10 +15,10 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
   <title>KGB Finance 2025 — Web (Full)</title>
 
-  <link rel="manifest" href="manifest.webmanifest?v=1766396862"><meta name="theme-color" content="#d7ebdf"><link rel="stylesheet" href="styles.css?v=pwa-20251220194252" />
+  <link rel="manifest" href="manifest.webmanifest?v=1766396862"><meta name="theme-color" content="#ede9fe"><link rel="stylesheet" href="styles.css?v=pwa-20251220194252" />
 
   <script defer src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
-  <script defer src="app.js?v=20261229"></script>
+  <script defer src="app.js?v=20261231"></script>
 
   <!-- Jaar dropdown injectie -->
   <script defer src="../common/kgb_year_dropdown.js"></script>
@@ -43,6 +43,60 @@ td,th{font-variant-numeric:tabular-nums}
 .swatches button{border-radius:50%;width:32px;height:32px}
 #themeCustom{width:56px;height:40px;padding:2px;vertical-align:middle;cursor:pointer}
 </style>
+
+<style>
+/* Bilance-geinspireerde vormgeving (2026-12-31, v16): rustige lichte basis,
+   paars accent, grote maandcirkels, categoriekaarten met icoontjes.
+   Alleen stijlideeen, geen Bilance-code/logo. Gegevens, berekeningen,
+   bewaarde kleurkeuze en updatebalk blijven ongemoeid. */
+:root{--bil:#7c3aed;--bil2:#a78bfa;--bil-soft:#ede9fe;--bil-line:#e9e4f7}
+body{background:linear-gradient(180deg,#fbfaff 0%,var(--bg2) 55%,#f3efff 100%);min-height:100%}
+.bar{background:rgba(255,255,255,.82);backdrop-filter:blur(8px);border-radius:0 0 24px 24px;box-shadow:0 8px 28px rgba(76,29,149,.08);padding-bottom:14px;margin-bottom:14px}
+.bar h1{letter-spacing:.01em;color:#2e1065}
+.tab{background:#fff;border:1px solid var(--bil-line);color:#4c1d95;border-radius:999px;padding:9px 16px;font-weight:600;box-shadow:0 2px 8px rgba(76,29,149,.05)}
+.tab.active{background:linear-gradient(135deg,var(--bil),#9333ea);border-color:transparent;color:#fff;box-shadow:0 8px 18px rgba(124,58,237,.28)}
+#kleurenBtn{border:1px dashed var(--bil2);color:#6d28d9;background:#fff;border-radius:999px;padding:9px 16px;cursor:pointer;font-weight:700}
+main{max-width:980px;margin:0 auto}
+.panel h2{color:#2e1065}
+.bil-hero{background:var(--card);border:1px solid var(--bil-line);border-radius:24px;box-shadow:0 12px 32px rgba(76,29,149,.08);padding:20px 16px 16px;margin-bottom:14px;text-align:center}
+.bil-hero h2{margin:0 0 4px;font-size:18px}
+.bil-hero .sub{color:var(--muted);font-size:13px;margin-bottom:14px}
+.bil-rings{display:flex;justify-content:center;gap:28px;flex-wrap:wrap}
+.bil-ring{--p:0;width:148px;height:148px;border-radius:50%;display:grid;place-items:center;background:conic-gradient(var(--bil) calc(var(--p)*1%),var(--bil-soft) 0)}
+.bil-ring.earned{background:conic-gradient(#22c55e calc(var(--p)*1%),#dcfce7 0)}
+.bil-ring .in{width:116px;height:116px;border-radius:50%;background:var(--card);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;box-shadow:inset 0 0 0 1px var(--bil-line)}
+.bil-ring .lab{font-size:12px;color:var(--muted);font-weight:700;text-transform:uppercase;letter-spacing:.04em}
+.bil-ring .amt{font-size:20px;font-weight:800;font-variant-numeric:tabular-nums}
+.bil-saldo{margin-top:14px;font-size:15px}
+.bil-saldo strong{font-size:20px;font-variant-numeric:tabular-nums}
+.cards{gap:12px}
+.card{background:var(--card);border:1px solid var(--bil-line);border-top:4px solid var(--bil2);border-radius:20px;padding:16px;box-shadow:0 10px 26px rgba(76,29,149,.07)}
+.card .k{font-weight:700;text-transform:uppercase;letter-spacing:.03em;font-size:12px}
+.card .v{font-variant-numeric:tabular-nums}
+#totSaldo{font-size:28px}
+.bil-cats{background:var(--card);border:1px solid var(--bil-line);border-radius:24px;box-shadow:0 12px 32px rgba(76,29,149,.08);padding:18px 16px;margin:14px 0}
+.bil-cats h3{margin:0 0 12px;color:#2e1065;font-size:17px}
+.bil-cat{display:flex;align-items:center;gap:12px;padding:10px 2px;border-bottom:1px solid var(--bil-line)}
+.bil-cat:last-child{border-bottom:0}
+.bil-ico{flex:0 0 auto;width:44px;height:44px;border-radius:14px;display:grid;place-items:center;font-size:21px}
+.bil-cat .nm{flex:1;min-width:0;font-weight:650;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bil-cat .bar2{height:6px;border-radius:99px;background:var(--bil-soft);margin-top:5px;overflow:hidden}
+.bil-cat .bar2 i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,var(--bil2),var(--bil))}
+.bil-cat .vl{font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap}
+.bil-empty{color:var(--muted);font-size:14px}
+.chartBar,.themeBox{background:var(--card);border:1px solid var(--bil-line);border-radius:20px;padding:12px 14px;box-shadow:0 10px 26px rgba(76,29,149,.06)}
+#saldoChart{background:var(--card);border:1px solid var(--bil-line);border-radius:20px;padding:10px;box-shadow:0 10px 26px rgba(76,29,149,.06)}
+input,button,select{border-radius:14px}
+.addForm button[type=submit]{background:linear-gradient(135deg,var(--bil),#9333ea);color:#fff;border:0;font-weight:700;box-shadow:0 8px 18px rgba(124,58,237,.25)}
+.tableWrap{border:1px solid var(--bil-line);border-radius:20px;box-shadow:0 12px 32px rgba(76,29,149,.07)}
+thead th{background:var(--bil-soft)}
+tbody tr:nth-child(even){background:rgba(167,139,250,.06)}
+td,th{font-variant-numeric:tabular-nums}
+.themeBox{border-top:4px solid var(--bil2)}
+.swatches button{border-radius:50%;width:32px;height:32px}
+#themeCustom{width:56px;height:40px;padding:2px;vertical-align:middle;cursor:pointer}
+@media (max-width:560px){.bil-rings{gap:16px}.bil-ring{width:132px;height:132px}.bil-ring .in{width:102px;height:102px}.bil-ring .amt{font-size:18px}}
+</style>
 </head>
 
 <body>
@@ -65,6 +119,17 @@ td,th{font-variant-numeric:tabular-nums}
 
 <main>
   <section id="dashboard" class="panel active">
+
+    <div class="bil-hero" aria-label="Maandoverzicht">
+      <h2>Overzicht</h2>
+      <div class="sub">Uitgegeven en verdiend in één oogopslag</div>
+      <div class="bil-rings">
+        <div class="bil-ring spent" id="bilSpent"><div class="in"><span class="lab">Uitgegeven</span><span class="amt" id="bilSpentAmt">0,00</span></div></div>
+        <div class="bil-ring earned" id="bilEarned"><div class="in"><span class="lab">Verdiend</span><span class="amt" id="bilEarnedAmt">0,00</span></div></div>
+      </div>
+      <div class="bil-saldo">Saldo <strong id="bilSaldoAmt">0,00</strong></div>
+    </div>
+
     <div class="cards">
       <div class="card"><div class="k">Inkomen</div><div class="v" id="totIncome">0,00</div></div>
       <div class="card"><div class="k">Uitgave</div><div class="v" id="totExpense">0,00</div></div>
@@ -73,6 +138,11 @@ td,th{font-variant-numeric:tabular-nums}
       <div class="card"><div class="k">Crypto (netto)</div><div class="v" id="totCrypto">0,00</div></div>
     </div>
 
+    
+    <div class="bil-cats" aria-label="Uitgaven per categorie">
+      <h3>Uitgaven per categorie</h3>
+      <div id="bilCatList"><div class="bil-empty">Nog geen uitgaven in het budget.</div></div>
+    </div>
     <div class="chartBar">
       <div class="left">
         <strong>Grafiek:</strong>
@@ -202,7 +272,7 @@ td,th{font-variant-numeric:tabular-nums}
   </section>
 </main>
 
-<footer><small>© KGB Finance 2025 · versie 2026-12-29 · v15 · updatebalk</small></footer>
+<footer><small>© KGB Finance 2025 · versie 2026-12-31 · v16 · updatebalk</small></footer>
 <script>
 /* 🎨 Kleuren (2026-12-29): opent het compacte kleurenpaneel (Thema-tab).
    Kleuren staan niet op het hoofdscherm; gegevens blijven ongemoeid. */
@@ -279,6 +349,78 @@ td,th{font-variant-numeric:tabular-nums}
     window.addEventListener("focus",check);
   }
   navigator.serviceWorker.ready.then(watch).catch(function(){});
+})();
+</script>
+
+<script>
+/* Bilance-stijl v16: alleen weergave. Leest de al berekende totalen en de
+   budgettabel; schrijft niets naar opslag en verandert geen gegevens. */
+(function(){
+  function parseBE(s){ if(!s) return 0; s=String(s).replace(/[^0-9,.-]/g,"");
+    if(s.indexOf(",")>-1) s=s.replace(/\./g,"").replace(",",".");
+    var n=parseFloat(s); return isFinite(n)?n:0; }
+  function fmt(n){ return n.toLocaleString("nl-BE",{minimumFractionDigits:2,maximumFractionDigits:2}); }
+  var ICONS=[[/eten|voeding|winkel|boodschap|supermarkt|restaurant|drink/i,"🍎","#ffe4e6"],
+    [/huis|wonen|huur|energie|stroom|gas|water|internet/i,"🏠","#dbeafe"],
+    [/auto|benzine|diesel|transport|fiets|trein|bus/i,"🚗","#fef3c7"],
+    [/gezond|dokter|apotheek|zieken|sport|fitness/i,"❤️","#dcfce7"],
+    [/kleding|schoen|mode/i,"👕","#fae8ff"],
+    [/vakantie|reis|hotel|vlucht/i,"✈️","#cffafe"],
+    [/abonnement|telefoon|gsm|tv|stream/i,"📱","#ede9fe"],
+    [/verzeker|bank|lening|belasting/i,"🧾","#e0e7ff"],
+    [/cadeau|feest|uitgaan|hobby|spel/i,"🎁","#ffedd5"]];
+  function iconFor(name){ for(var i=0;i<ICONS.length;i++) if(ICONS[i][0].test(name)) return ICONS[i];
+    return [null,"💜","#ede9fe"]; }
+  function esc(s){ return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;"); }
+  var busy=false;
+  function update(){
+    if(busy) return; busy=true;
+    try{
+      var incEl=document.getElementById("totIncome"), expEl=document.getElementById("totExpense"), salEl=document.getElementById("totSaldo");
+      if(!incEl||!expEl) return;
+      var inc=Math.abs(parseBE(incEl.textContent)), exp=Math.abs(parseBE(expEl.textContent));
+      var total=inc+exp;
+      var spent=document.getElementById("bilSpent"), earned=document.getElementById("bilEarned");
+      if(spent) spent.style.setProperty("--p", total?Math.round(exp/total*100):0);
+      if(earned) earned.style.setProperty("--p", total?Math.round(inc/total*100):0);
+      var a=document.getElementById("bilSpentAmt"); if(a) a.textContent=fmt(exp);
+      var b=document.getElementById("bilEarnedAmt"); if(b) b.textContent=fmt(inc);
+      var c=document.getElementById("bilSaldoAmt"); if(c&&salEl) c.textContent=salEl.textContent;
+      var list=document.getElementById("bilCatList"); if(!list) return;
+      var sums={}, order=[];
+      document.querySelectorAll("#tblBudget tbody tr").forEach(function(tr){
+        var cat=tr.querySelector('input[data-k="cat"]'), ex=tr.querySelector('input[data-k="expense"]');
+        if(!cat||!ex) return;
+        var name=(cat.value||"").trim()||"Overig", val=Math.abs(parseBE(ex.value));
+        if(!val) return;
+        if(!(name in sums)){ sums[name]=0; order.push(name); }
+        sums[name]+=val;
+      });
+      var names=order.sort(function(x,y){return sums[y]-sums[x];}).slice(0,6);
+      if(!names.length){ list.innerHTML='<div class="bil-empty">Nog geen uitgaven in het budget.</div>'; return; }
+      var max=sums[names[0]]||1;
+      list.innerHTML=names.map(function(name){
+        var ic=iconFor(name), pct=Math.max(4,Math.round(sums[name]/max*100));
+        return '<div class="bil-cat"><div class="bil-ico" style="background:'+ic[2]+'">'+ic[1]+'</div>'+
+          '<div class="nm">'+esc(name)+'<div class="bar2"><i style="width:'+pct+'%"></i></div></div>'+
+          '<div class="vl">€ '+fmt(sums[name])+'</div></div>';
+      }).join("");
+    } finally { busy=false; }
+  }
+  var timer=null;
+  function schedule(){ clearTimeout(timer); timer=setTimeout(update,60); }
+  function init(){
+    update();
+    var obs=new MutationObserver(schedule);
+    ["totIncome","totExpense","totSaldo"].forEach(function(id){
+      var el=document.getElementById(id); if(el) obs.observe(el,{childList:true,characterData:true,subtree:true});
+    });
+    var tb=document.querySelector("#tblBudget tbody");
+    if(tb){ obs.observe(tb,{childList:true,subtree:true});
+      tb.addEventListener("input",schedule); }
+    document.addEventListener("click",function(){ setTimeout(update,120); });
+  }
+  if(document.readyState==="loading") document.addEventListener("DOMContentLoaded",init); else init();
 })();
 </script>
 </body>
