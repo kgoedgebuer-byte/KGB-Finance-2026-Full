@@ -871,6 +871,43 @@
   var theme = defaultTheme;
   try { theme = Object.assign({}, defaultTheme, JSON.parse(localStorage.getItem(THEME_KEY) || "null") || {}); } catch (e) { theme = defaultTheme; }
 
+  /* Schakelaar Professioneel/Pastel v19: keuze per app onthouden.
+     Eigen kleuren via 🎨 Kleuren blijven per stand bewaard (slot per look);
+     gegevens/berekeningen ongemoeid. */
+  var LOOK_KEY = "kgb_finance_look_v1";
+  var proPreset = { bg: "#f5f3ff", bg2: "#ede9fe", card: "#ffffff", acc: "#7c3aed", accStrong: "#4c1d95", bar: "#ede9fe", txt: "#2e1065", grid: "#ddd6fe", intensity: 100, gridIntensity: 100 };
+  var look = "professioneel";
+  try { if (localStorage.getItem(LOOK_KEY) === "pastel") look = "pastel"; } catch (e) { /* negeren */ }
+  function lookSlotKey(l) { return "kgb_finance_look_theme_" + l + "_v1"; }
+  try {
+    var _slot = JSON.parse(localStorage.getItem(lookSlotKey(look)) || "null");
+    if (_slot && typeof _slot === "object") theme = Object.assign({}, look === "pastel" ? pastelPreset : proPreset, _slot);
+  } catch (e) { /* negeren */ }
+  function updateLookButtons() {
+    document.documentElement.setAttribute("data-look", look);
+    $$("[data-look-btn]").forEach(function (btn) {
+      var active = btn.getAttribute("data-look-btn") === look;
+      btn.setAttribute("aria-pressed", active ? "true" : "false");
+      btn.classList.toggle("active", active);
+    });
+  }
+  function setLook(next) {
+    if (next !== "pastel" && next !== "professioneel") return;
+    try { localStorage.setItem(lookSlotKey(look), JSON.stringify(theme)); } catch (e) { /* negeren */ }
+    var explicit = false;
+    try { explicit = localStorage.getItem(LOOK_KEY) === next; } catch (e) { /* negeren */ }
+    look = next;
+    var saved = null;
+    try { saved = JSON.parse(localStorage.getItem(lookSlotKey(look)) || "null"); } catch (e) { saved = null; }
+    theme = Object.assign({}, look === "pastel" ? pastelPreset : proPreset, explicit || next !== document.documentElement.getAttribute("data-look") ? (saved || {}) : {});
+    applyTheme(); buildSwatches(); updateLookButtons();
+    try {
+      localStorage.setItem(LOOK_KEY, look);
+      localStorage.setItem(THEME_KEY, JSON.stringify(theme));
+      localStorage.setItem(lookSlotKey(look), JSON.stringify(theme));
+    } catch (e) { /* negeren */ }
+  }
+
   function adjust(hex, f) {
     var h = String(hex || "").replace("#", "");
     if (h.length === 3) h = h.split("").map(function (x) { return x + x; }).join("");
@@ -1015,15 +1052,19 @@
     if (intensity) intensity.addEventListener("input", function (e) { theme.intensity = +e.target.value; applyTheme(); });
     var gridIntensity = $("#gridIntensity");
     if (gridIntensity) gridIntensity.addEventListener("input", function (e) { theme.gridIntensity = +e.target.value; applyTheme(); });
+    $$("[data-look-btn]").forEach(function (btn) {
+      btn.addEventListener("click", function () { setLook(btn.getAttribute("data-look-btn")); });
+    });
+    updateLookButtons();
     var themePastel = $("#themePastel");
     if (themePastel) themePastel.addEventListener("click", function () {
-      theme = Object.assign({}, pastelPreset); applyTheme(); buildSwatches();
-      try { localStorage.setItem(THEME_KEY, JSON.stringify(theme)); } catch (e) { /* negeren */ }
+      setLook("pastel");
       alert("Pastelthema aangezet en opgeslagen.");
     });
     var themeReset = $("#themeReset");
     if (themeReset) themeReset.addEventListener("click", function () {
-      theme = Object.assign({}, defaultTheme); applyTheme(); buildSwatches();
+      try { localStorage.removeItem(lookSlotKey("professioneel")); } catch (e) { /* negeren */ }
+      setLook("professioneel");
     });
     var themeCustom = $("#themeCustom");
     if (themeCustom) themeCustom.addEventListener("input", function () {
@@ -1035,7 +1076,10 @@
     });
     var themeSave = $("#themeSave");
     if (themeSave) themeSave.addEventListener("click", function () {
-      try { localStorage.setItem(THEME_KEY, JSON.stringify(theme)); } catch (e) { /* negeren */ }
+      try {
+        localStorage.setItem(THEME_KEY, JSON.stringify(theme));
+        localStorage.setItem(lookSlotKey(look), JSON.stringify(theme));
+      } catch (e) { /* negeren */ }
       alert("Thema opgeslagen.");
     });
 
@@ -1058,6 +1102,7 @@
     _setActiveYear: function (y) { activeYear = y; window.activeYear = y; },
     monthTotals: monthTotals, shiftMonth: shiftMonth, monthLabel: monthLabel,
     getSelectedMonth: function () { return selectedMonth; },
+    getLook: function () { return look; }, setLook: setLook,
     setSelectedMonth: function (m) { selectedMonth = m; refresh(); },
     exportData: exportData, importData: importData, addQuick: addQuick,
     normalizeImported: normalizeImported

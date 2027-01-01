@@ -371,6 +371,43 @@
   }
   var defaultTheme = { bg: "#f5f7ff", bg2: "#eaf6ff", card: "#ffffff", acc: "#7c9cf5", accStrong: "#3b82f6", txt: "#0f172a", grid: "#e2e8f0", intensity: 100, gridIntensity: 100 };
   var theme = Object.assign({}, defaultTheme, safeParse(localStorage.getItem(THEME_KEY)) || {});
+
+  /* Schakelaar Professioneel/Pastel v19: keuze per app onthouden.
+     Eigen kleuren via 🎨 Kleuren blijven per stand bewaard (slot per look);
+     gegevens/berekeningen ongemoeid. */
+  var LOOK_KEY = "kgb_budget_look_v1";
+  var proPreset = { bg: "#f0fdfa", bg2: "#ccfbf1", card: "#ffffff", acc: "#0f766e", accStrong: "#115e59", bar: "#ccfbf1", txt: "#134e4a", grid: "#99f6e4", intensity: 100, gridIntensity: 100 };
+  var pastelPreset = { bg: "#fff3e0", bg2: "#fce4ec", card: "#ffffff", acc: "#ba68c8", accStrong: "#8e24aa", bar: "#ffccbc", txt: "#263238", grid: "#ce93d8", intensity: 100, gridIntensity: 100 };
+  var look = "professioneel";
+  try { if (localStorage.getItem(LOOK_KEY) === "pastel") look = "pastel"; } catch (e) { /* negeren */ }
+  function lookSlotKey(l) { return "kgb_budget_look_theme_" + l + "_v1"; }
+  try {
+    var _slot = JSON.parse(localStorage.getItem(lookSlotKey(look)) || "null");
+    if (_slot && typeof _slot === "object") theme = Object.assign({}, look === "pastel" ? pastelPreset : proPreset, _slot);
+  } catch (e) { /* negeren */ }
+  function updateLookButtons() {
+    document.documentElement.setAttribute("data-look", look);
+    $$("[data-look-btn]").forEach(function (btn) {
+      var active = btn.getAttribute("data-look-btn") === look;
+      btn.setAttribute("aria-pressed", active ? "true" : "false");
+      btn.classList.toggle("active", active);
+    });
+  }
+  function setLook(next) {
+    if (next !== "pastel" && next !== "professioneel") return;
+    try { localStorage.setItem(lookSlotKey(look), JSON.stringify(theme)); } catch (e) { /* negeren */ }
+    var explicit = false;
+    try { explicit = localStorage.getItem(LOOK_KEY) === next; } catch (e) { /* negeren */ }
+    look = next;
+    var saved = safeParse(localStorage.getItem(lookSlotKey(look)));
+    theme = Object.assign({}, look === "pastel" ? pastelPreset : proPreset, explicit || next !== document.documentElement.getAttribute("data-look") ? (saved || {}) : {});
+    applyTheme(theme); buildSwatches(); updateLookButtons();
+    try {
+      localStorage.setItem(LOOK_KEY, look);
+      localStorage.setItem(THEME_KEY, JSON.stringify(theme));
+      localStorage.setItem(lookSlotKey(look), JSON.stringify(theme));
+    } catch (e) { /* negeren */ }
+  }
   function applyTheme(t) {
     var root = document.documentElement.style;
     root.setProperty("--bg", adjust(t.bg, t.intensity));
@@ -483,11 +520,21 @@
     if (intensity) intensity.addEventListener("input", function (e) { theme.intensity = +e.target.value; applyTheme(theme); });
     var gridI = $("#gridIntensity");
     if (gridI) gridI.addEventListener("input", function (e) { theme.gridIntensity = +e.target.value; applyTheme(theme); });
+    $$("[data-look-btn]").forEach(function (btn) {
+      btn.addEventListener("click", function () { setLook(btn.getAttribute("data-look-btn")); });
+    });
+    updateLookButtons();
     var reset = $("#themeReset");
-    if (reset) reset.addEventListener("click", function () { theme = Object.assign({}, defaultTheme); applyTheme(theme); buildSwatches(); });
+    if (reset) reset.addEventListener("click", function () {
+      try { localStorage.removeItem(lookSlotKey("professioneel")); } catch (e) { /* negeren */ }
+      setLook("professioneel");
+    });
     var save = $("#themeSave");
     if (save) save.addEventListener("click", function () {
-      try { localStorage.setItem(THEME_KEY, JSON.stringify(theme)); } catch (e) { /* negeren */ }
+      try {
+        localStorage.setItem(THEME_KEY, JSON.stringify(theme));
+        localStorage.setItem(lookSlotKey(look), JSON.stringify(theme));
+      } catch (e) { /* negeren */ }
       alert("Thema opgeslagen.");
     });
     applyTheme(theme);
@@ -498,6 +545,7 @@
   window.KGBFinance = {
     num: num, fmt: fmt, monthTotals: monthTotals, shiftMonth: shiftMonth, monthLabel: monthLabel,
     getSelectedMonth: function () { return selectedMonth; },
+    getLook: function () { return look; }, setLook: setLook,
     setSelectedMonth: function (m) { selectedMonth = m; refresh(); },
     exportData: exportData, importData: importData, addQuick: addQuick,
     normalizeImported: normalizeImported,

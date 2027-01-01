@@ -13,10 +13,10 @@
 
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
-  <title>KGB Budget — Professionele versie v18</title><link rel="manifest" href="manifest.webmanifest?v=1766396862"><meta name="theme-color" content="#0f766e"><link rel="stylesheet" href="styles.css?v=1766169624?v=20251219192508" />
+  <title>KGB Budget — v19</title><link rel="manifest" href="manifest.webmanifest?v=1766396862"><meta name="theme-color" content="#0f766e"><link rel="stylesheet" href="styles.css?v=1766169624?v=20251219192508" />
 
   <script defer src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js?v=20251219165610"></script>
-  <script defer src="app.js?v=20270101v18"></script>
+  <script defer src="app.js?v=20270101v19"></script>
   <script defer src="../common/kgb_year_dropdown.js?v=20251219165610"></script>
 
 <link rel="icon" href="icons/icon-192-maskable-1766396862.png" type="image/png">
@@ -77,7 +77,7 @@ td,th{font-variant-numeric:tabular-nums}
 </style>
 
 <style>
-/* Professionele kleur v18 Budget: fris groen accent, rustig licht bovenop pastel.
+/* Professionele kleur v19 Budget: fris groen accent, rustig licht bovenop pastel.
    Eigen kleur, zelfde familie als Finance. 🎨 Kleuren blijft persoonlijke keuze. */
 :root{--pro:#115e59;--pro2:#0f766e;--pro-soft:#ccfbf1}
 .bar{border-bottom:4px solid var(--pro2)}
@@ -86,6 +86,35 @@ td,th{font-variant-numeric:tabular-nums}
 .bil-hero{border-top:5px solid var(--pro2)}
 footer{text-align:center;padding:18px 12px 90px;color:var(--muted);font-weight:700}
 </style>
+
+<style>
+/* Schakelaar Professioneel/Pastel v19 Budget: twee grote knoppen bovenaan.
+   Actieve stand volgt html[data-look]; keuze per app onthouden in app.js.
+   🎨 Kleuren blijft daarnaast voor eigen kleuren. */
+.lookSwitch{display:flex;gap:10px;max-width:560px;margin:2px 0 12px}
+.lookBtn{flex:1;min-height:54px;padding:12px 10px;border-radius:16px;border:2px solid #99f6e4;background:#fff;color:#115e59;font-size:17px;font-weight:800;cursor:pointer;box-shadow:0 2px 8px rgba(15,118,110,.06)}
+.lookBtn:active{transform:scale(.98)}
+html[data-look="professioneel"] .lookBtn[data-look-btn="professioneel"],
+html:not([data-look]) .lookBtn[data-look-btn="professioneel"]{background:linear-gradient(135deg,#115e59,#14b8a6);border-color:transparent;color:#fff;box-shadow:0 8px 20px rgba(15,118,110,.35)}
+html[data-look="pastel"] .lookBtn[data-look-btn="pastel"]{background:linear-gradient(135deg,#ffb74d,#ba68c8);border-color:transparent;color:#fff;box-shadow:0 8px 20px rgba(186,104,200,.30)}
+html[data-look="professioneel"] .lookBtn[data-look-btn="professioneel"]::before,
+html:not([data-look]) .lookBtn[data-look-btn="professioneel"]::before,
+html[data-look="pastel"] .lookBtn[data-look-btn="pastel"]::before{content:"✓ "}
+.lookHint{margin:-4px 0 12px;font-size:13px;color:var(--muted);font-weight:650}
+html[data-look="pastel"]{--bil:#8e24aa;--bil2:#ce93d8;--bil-soft:#f3e5f5;--bil-line:#e1bee7;--pro:#6a1b9a;--pro2:#ab47bc}
+html[data-look="pastel"] body{background:linear-gradient(180deg,#fff8e1 0%,#fce4ec 50%,#e0f7fa 100%)}
+html[data-look="pastel"] .bar h1{color:#6a1b9a}
+html[data-look="pastel"] .tab{color:#6a1b9a;border-color:#e1bee7}
+html[data-look="pastel"] .tab.active{background:linear-gradient(135deg,#ab47bc,#ff8a65);color:#fff}
+html[data-look="pastel"] #kleurenBtn{color:#6a1b9a;border-color:#ce93d8}
+html[data-look="pastel"] .versionBadge{background:linear-gradient(135deg,#ab47bc,#ff8a65)}
+html[data-look="pastel"] .panel h2,html[data-look="pastel"] .bil-cats h3{color:#4a148c}
+html[data-look="pastel"] #quickAddFab{background:linear-gradient(135deg,#ab47bc,#ff8a65)!important}
+</style>
+<script>
+/* v19: onthouden uiterlijk meteen toepassen (voorkomt flits). */
+try{var _look=localStorage.getItem("kgb_budget_look_v1");document.documentElement.setAttribute("data-look",_look==="pastel"?"pastel":"professioneel");}catch(e){document.documentElement.setAttribute("data-look","professioneel");}
+</script>
 </head>
 
 <body>
@@ -94,7 +123,12 @@ footer{text-align:center;padding:18px 12px 90px;color:var(--muted);font-weight:7
 
 <header class="bar">
   <h1>💰 KGB Budget</h1>
-  <span class="versionBadge">Professionele versie · v18 · 2027-01-01</span>
+  <span class="versionBadge">Versie v19 · 2027-01-01</span>
+  <div class="lookSwitch" role="group" aria-label="Uiterlijk kiezen">
+    <button type="button" class="lookBtn" data-look-btn="professioneel" aria-pressed="true">💼 Professioneel</button>
+    <button type="button" class="lookBtn" data-look-btn="pastel" aria-pressed="false">🌸 Pastel</button>
+  </div>
+  <p class="lookHint">Tik om meteen te wisselen. Je keuze blijft in deze app bewaard; eigen kleuren kies je met 🎨 Kleuren.</p>
 
   <nav class="tabs" aria-label="Navigatie">
     <button type="button" data-tab="dashboard" class="tab active">Dashboard</button>
@@ -111,7 +145,7 @@ footer{text-align:center;padding:18px 12px 90px;color:var(--muted);font-weight:7
   <section id="dashboard" class="panel active">
 
     <div class="bil-hero" aria-label="Maandoverzicht">
-      <h2>Overzicht <span class="versionBadge" style="font-size:12px;vertical-align:middle">v18</span></h2>
+      <h2>Overzicht <span class="versionBadge" style="font-size:12px;vertical-align:middle">v19</span></h2>
             <div class="monthNav" style="display:flex;align-items:center;justify-content:center;gap:10px;margin:6px 0 2px">
         <button id="monthPrev" type="button" aria-label="Vorige maand" style="width:44px;height:44px;border-radius:50%;border:1px solid var(--bil-line);background:#fff;color:#0f766e;font-size:22px;font-weight:800;cursor:pointer">‹</button>
         <strong id="monthLabel" style="font-size:18px;text-transform:capitalize;min-width:150px">deze maand</strong>
@@ -231,7 +265,7 @@ footer{text-align:center;padding:18px 12px 90px;color:var(--muted);font-weight:7
 
 </main>
 
-<footer><small>© KGB Budget · Professionele versie v18 · 2027-01-01</small></footer>
+<footer><small>© KGB Budget · Versie v19 · 2027-01-01</small></footer>
 
 <!-- Tabs: ALWAYS work, even if app.js?v=1766169624 is broken -->
 <script>
