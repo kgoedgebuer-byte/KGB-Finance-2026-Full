@@ -3,7 +3,7 @@
  * meteen wordt opgehaald; cache alleen als offline-terugval.
  * (v10 was cache-eerst en kon de oude index.html met oude app.js vasthouden.)
  */
-const CACHE = 'kgb-full-v19';
+const CACHE = 'kgb-full-v20';
 const SHELL = ['./', './index.html', './manifest.webmanifest'];
 
 self.addEventListener('install', e => {

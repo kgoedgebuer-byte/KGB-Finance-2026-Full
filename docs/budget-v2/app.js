@@ -372,7 +372,7 @@
   var defaultTheme = { bg: "#f5f7ff", bg2: "#eaf6ff", card: "#ffffff", acc: "#7c9cf5", accStrong: "#3b82f6", txt: "#0f172a", grid: "#e2e8f0", intensity: 100, gridIntensity: 100 };
   var theme = Object.assign({}, defaultTheme, safeParse(localStorage.getItem(THEME_KEY)) || {});
 
-  /* Schakelaar Professioneel/Pastel v19: keuze per app onthouden.
+  /* Schakelaar Professioneel/Pastel v20: keuze per app onthouden.
      Eigen kleuren via 🎨 Kleuren blijven per stand bewaard (slot per look);
      gegevens/berekeningen ongemoeid. */
   var LOOK_KEY = "kgb_budget_look_v1";
@@ -381,10 +381,7 @@
   var look = "professioneel";
   try { if (localStorage.getItem(LOOK_KEY) === "pastel") look = "pastel"; } catch (e) { /* negeren */ }
   function lookSlotKey(l) { return "kgb_budget_look_theme_" + l + "_v1"; }
-  try {
-    var _slot = JSON.parse(localStorage.getItem(lookSlotKey(look)) || "null");
-    if (_slot && typeof _slot === "object") theme = Object.assign({}, look === "pastel" ? pastelPreset : proPreset, _slot);
-  } catch (e) { /* negeren */ }
+  try { var _slot = JSON.parse(localStorage.getItem(lookSlotKey(look)) || "null"); theme = Object.assign({}, look === "pastel" ? pastelPreset : proPreset, (_slot && typeof _slot === "object") ? _slot : {}); if(look==="professioneel"){theme.bg=proPreset.bg;theme.bg2=proPreset.bg2;theme.bar=proPreset.bar;} } catch (e) { theme = Object.assign({}, look === "pastel" ? pastelPreset : proPreset); }
   function updateLookButtons() {
     document.documentElement.setAttribute("data-look", look);
     $$("[data-look-btn]").forEach(function (btn) {
@@ -400,7 +397,7 @@
     try { explicit = localStorage.getItem(LOOK_KEY) === next; } catch (e) { /* negeren */ }
     look = next;
     var saved = safeParse(localStorage.getItem(lookSlotKey(look)));
-    theme = Object.assign({}, look === "pastel" ? pastelPreset : proPreset, explicit || next !== document.documentElement.getAttribute("data-look") ? (saved || {}) : {});
+    theme = Object.assign({}, look === "pastel" ? pastelPreset : proPreset, saved || {}); if(look==="professioneel"){theme.bg=proPreset.bg;theme.bg2=proPreset.bg2;theme.bar=proPreset.bar;}
     applyTheme(theme); buildSwatches(); updateLookButtons();
     try {
       localStorage.setItem(LOOK_KEY, look);
@@ -416,7 +413,7 @@
     root.setProperty("--acc", adjust(t.acc, t.intensity));
     if (t.accStrong) root.setProperty("--acc-strong", adjust(t.accStrong, t.intensity));
     root.setProperty("--txt", t.txt);
-    root.setProperty("--grid", adjust(t.grid, t.gridIntensity));
+    root.setProperty("--grid", adjust(t.grid, t.gridIntensity)); var barEl=document.querySelector(".bar"); if(barEl){barEl.style.background=adjust(t.bar||t.bg2||t.bg,t.intensity);}
   }
   function buildSwatches() {
     var box = $("#swatches"); if (!box) return;

@@ -1,10 +1,10 @@
-/* KGB Budget service worker v19.
+/* KGB Budget service worker v20.
  * Netwerk-eerst voor pagina/code zodat een nieuwe versie meteen wordt
  * opgehaald; cache alleen als offline-terugval. Activeert pas na tik op
  * 'Bijwerken' in de updatebalk. Gegevens in localStorage
  * (kgb_finance_budget_only_v1) worden nooit aangeraakt.
  */
-const CACHE = 'kgb-budget-v19';
+const CACHE = 'kgb-budget-v20';
 const SHELL = ['./', './index.html', './manifest.webmanifest'];
 
 self.addEventListener('install', e => {

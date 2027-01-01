@@ -871,7 +871,7 @@
   var theme = defaultTheme;
   try { theme = Object.assign({}, defaultTheme, JSON.parse(localStorage.getItem(THEME_KEY) || "null") || {}); } catch (e) { theme = defaultTheme; }
 
-  /* Schakelaar Professioneel/Pastel v19: keuze per app onthouden.
+  /* Schakelaar Professioneel/Pastel v20: keuze per app onthouden.
      Eigen kleuren via 🎨 Kleuren blijven per stand bewaard (slot per look);
      gegevens/berekeningen ongemoeid. */
   var LOOK_KEY = "kgb_finance_look_v1";
@@ -879,10 +879,7 @@
   var look = "professioneel";
   try { if (localStorage.getItem(LOOK_KEY) === "pastel") look = "pastel"; } catch (e) { /* negeren */ }
   function lookSlotKey(l) { return "kgb_finance_look_theme_" + l + "_v1"; }
-  try {
-    var _slot = JSON.parse(localStorage.getItem(lookSlotKey(look)) || "null");
-    if (_slot && typeof _slot === "object") theme = Object.assign({}, look === "pastel" ? pastelPreset : proPreset, _slot);
-  } catch (e) { /* negeren */ }
+  try { var _slot = JSON.parse(localStorage.getItem(lookSlotKey(look)) || "null"); theme = Object.assign({}, look === "pastel" ? pastelPreset : proPreset, (_slot && typeof _slot === "object") ? _slot : {}); if(look==="professioneel"){theme.bg=proPreset.bg;theme.bg2=proPreset.bg2;theme.bar=proPreset.bar;} } catch (e) { theme = Object.assign({}, look === "pastel" ? pastelPreset : proPreset); }
   function updateLookButtons() {
     document.documentElement.setAttribute("data-look", look);
     $$("[data-look-btn]").forEach(function (btn) {
@@ -899,7 +896,7 @@
     look = next;
     var saved = null;
     try { saved = JSON.parse(localStorage.getItem(lookSlotKey(look)) || "null"); } catch (e) { saved = null; }
-    theme = Object.assign({}, look === "pastel" ? pastelPreset : proPreset, explicit || next !== document.documentElement.getAttribute("data-look") ? (saved || {}) : {});
+    theme = Object.assign({}, look === "pastel" ? pastelPreset : proPreset, saved || {}); if(look==="professioneel"){theme.bg=proPreset.bg;theme.bg2=proPreset.bg2;theme.bar=proPreset.bar;}
     applyTheme(); buildSwatches(); updateLookButtons();
     try {
       localStorage.setItem(LOOK_KEY, look);

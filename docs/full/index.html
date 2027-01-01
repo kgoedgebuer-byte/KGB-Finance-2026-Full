@@ -13,12 +13,12 @@
 
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
-  <title>KGB Finance — v19</title>
+  <title>KGB Finance — v20</title>
 
   <link rel="manifest" href="manifest.webmanifest?v=1766396862"><meta name="theme-color" content="#4c1d95"><link rel="stylesheet" href="styles.css?v=pwa-20251220194252" />
 
   <script defer src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
-  <script defer src="app.js?v=20270101v19"></script>
+  <script defer src="app.js?v=20270101v20"></script>
 
   <!-- Jaar dropdown injectie -->
   <script defer src="../common/kgb_year_dropdown.js"></script>
@@ -99,7 +99,7 @@ td,th{font-variant-numeric:tabular-nums}
 </style>
 
 <style>
-/* Professionele kleur v19 Finance: diep paars accent, rustig licht bovenop pastel.
+/* Professionele kleur v20 Finance: diep paars accent, rustig licht bovenop pastel.
    🎨 Kleuren blijft persoonlijke keuze; gegevens ongemoeid. */
 :root{--pro:#4c1d95;--pro2:#7c3aed;--pro-soft:#ede9fe}
 .bar{border-bottom:4px solid var(--pro2)}
@@ -110,7 +110,7 @@ footer{text-align:center;padding:18px 12px 90px;color:var(--muted);font-weight:7
 </style>
 
 <style>
-/* Schakelaar Professioneel/Pastel v19 Finance: twee grote knoppen bovenaan.
+/* Schakelaar Professioneel/Pastel v20 Finance: twee grote knoppen bovenaan.
    Actieve stand volgt html[data-look]; keuze per app onthouden in app.js.
    🎨 Kleuren blijft daarnaast voor eigen kleuren. */
 .lookSwitch{display:flex;gap:10px;max-width:560px;margin:2px 0 12px}
@@ -133,8 +133,16 @@ html[data-look="pastel"] .versionBadge{background:linear-gradient(135deg,#ec407a
 html[data-look="pastel"] .panel h2,html[data-look="pastel"] .bil-cats h3{color:#880e4f}
 html[data-look="pastel"] #quickAddFab{background:linear-gradient(135deg,#ec407a,#ba68c8)!important}
 </style>
+
+<style>
+/* v20 fix: volledige bovenkant volgt schakelaar, oude roze kleurkeuze mag Professioneel niet overschrijven. */
+html[data-look="professioneel"] body{background:linear-gradient(180deg,#ffffff 0%,#ede9fe 55%,#ffffff 100%)!important}
+html[data-look="professioneel"] .bar{background:#ede9fe!important;border-bottom:4px solid #7c3aed!important}
+html[data-look="pastel"] .bar{background:#f48fb1!important}
+.lookSwitch{display:flex!important;visibility:visible!important;opacity:1!important}
+</style>
 <script>
-/* v19: onthouden uiterlijk meteen toepassen (voorkomt flits). */
+/* v20: onthouden uiterlijk meteen toepassen (voorkomt flits). */
 try{var _look=localStorage.getItem("kgb_finance_look_v1");document.documentElement.setAttribute("data-look",_look==="pastel"?"pastel":"professioneel");}catch(e){document.documentElement.setAttribute("data-look","professioneel");}
 </script>
 </head>
@@ -142,7 +150,7 @@ try{var _look=localStorage.getItem("kgb_finance_look_v1");document.documentEleme
 <body>
 <header class="bar">
   <h1>💰 KGB Finance</h1>
-  <span class="versionBadge">Versie v19 · 2027-01-01</span>
+  <span class="versionBadge">Versie v20 · 2027-01-01</span>
   <div class="lookSwitch" role="group" aria-label="Uiterlijk kiezen">
     <button type="button" class="lookBtn" data-look-btn="professioneel" aria-pressed="true">💼 Professioneel</button>
     <button type="button" class="lookBtn" data-look-btn="pastel" aria-pressed="false">🌸 Pastel</button>
@@ -167,7 +175,7 @@ try{var _look=localStorage.getItem("kgb_finance_look_v1");document.documentEleme
   <section id="dashboard" class="panel active">
 
     <div class="bil-hero" aria-label="Maandoverzicht">
-      <h2>Overzicht <span class="versionBadge" style="font-size:12px;vertical-align:middle">v19</span></h2>
+      <h2>Overzicht <span class="versionBadge" style="font-size:12px;vertical-align:middle">v20</span></h2>
             <div class="monthNav" style="display:flex;align-items:center;justify-content:center;gap:10px;margin:6px 0 2px">
         <button id="monthPrev" type="button" aria-label="Vorige maand" style="width:44px;height:44px;border-radius:50%;border:1px solid var(--bil-line);background:#fff;color:#6d28d9;font-size:22px;font-weight:800;cursor:pointer">‹</button>
         <strong id="monthLabel" style="font-size:18px;text-transform:capitalize;min-width:150px">deze maand</strong>
@@ -335,7 +343,7 @@ try{var _look=localStorage.getItem("kgb_finance_look_v1");document.documentEleme
   </section>
 </main>
 
-<footer><small>© KGB Finance · Versie v19 · 2027-01-01</small></footer>
+<footer><small>© KGB Finance · Versie v20 · 2027-01-01</small></footer>
 <script>
 /* 🎨 Kleuren (2026-12-29): opent het compacte kleurenpaneel (Thema-tab).
    Kleuren staan niet op het hoofdscherm; gegevens blijven ongemoeid. */
