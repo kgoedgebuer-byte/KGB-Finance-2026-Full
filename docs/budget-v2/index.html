@@ -13,10 +13,10 @@
 
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
-  <title>KGB Budget — v21</title><link rel="manifest" href="manifest.webmanifest?v=1766396862"><meta name="theme-color" content="#0f766e"><link rel="stylesheet" href="styles.css?v=1766169624?v=20251219192508" />
+  <title>KGB Budget — v22</title><link rel="manifest" href="manifest.webmanifest?v=1766396862"><meta name="theme-color" content="#0f766e"><link rel="stylesheet" href="styles.css?v=1766169624?v=20251219192508" />
 
   <script defer src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js?v=20251219165610"></script>
-  <script defer src="app.js?v=20270101v21"></script>
+  <script defer src="app.js?v=20270101v22"></script>
   <script defer src="../common/kgb_year_dropdown.js?v=20251219165610"></script>
 
 <link rel="icon" href="icons/icon-192-maskable-1766396862.png" type="image/png">
@@ -75,7 +75,7 @@ td,th{font-variant-numeric:tabular-nums}
 #themeCustom{width:56px;height:40px;padding:2px;vertical-align:middle;cursor:pointer}
 @media (max-width:560px){.bil-rings{gap:16px}.bil-ring{width:132px;height:132px}.bil-ring .in{width:102px;height:102px}.bil-ring .amt{font-size:18px}}
 
-/* Grafiekkleuren v21: compact paneel bij Lijn/Balk/Cirkel. */
+/* Grafiekkleuren v22: compact paneel bij Lijn/Balk/Cirkel. */
 .chartColorsBtn{border:1px solid var(--bil-line,#ddd);background:#fff;border-radius:999px;padding:8px 14px;font-weight:800;cursor:pointer}
 .chartColorsPanel{margin-top:10px;background:var(--card,#fff);border:1px solid var(--bil-line,#ddd);border-radius:18px;padding:12px 14px}
 .chartColorsPanel[hidden]{display:none}
@@ -85,14 +85,14 @@ td,th{font-variant-numeric:tabular-nums}
 .chartSwatch.active{box-shadow:0 0 0 3px #111827}
 .chartColorRow input[type=color]{width:44px;height:36px;border:0;background:none;padding:0;cursor:pointer}
 
-/* v21: gekozen grafiekkleuren ook op bovenste maandcirkels. */
+/* v22: gekozen grafiekkleuren ook op bovenste maandcirkels. */
 :root{--chart-expense:#e53935;--chart-income:#1e88e5}
 .bil-ring.spent{background:conic-gradient(var(--chart-expense) calc(var(--p)*1%),color-mix(in srgb,var(--chart-expense) 18%,white) 0)}
 .bil-ring.earned{background:conic-gradient(var(--chart-income) calc(var(--p)*1%),color-mix(in srgb,var(--chart-income) 18%,white) 0)}
 </style>
 
 <style>
-/* Professionele kleur v21 Budget: fris groen accent, rustig licht bovenop pastel.
+/* Professionele kleur v22 Budget: fris groen accent, rustig licht bovenop pastel.
    Eigen kleur, zelfde familie als Finance. 🎨 Kleuren blijft persoonlijke keuze. */
 :root{--pro:#115e59;--pro2:#0f766e;--pro-soft:#ccfbf1}
 .bar{border-bottom:4px solid var(--pro2)}
@@ -103,7 +103,7 @@ footer{text-align:center;padding:18px 12px 90px;color:var(--muted);font-weight:7
 </style>
 
 <style>
-/* Schakelaar Professioneel/Pastel v21 Budget: twee grote knoppen bovenaan.
+/* Schakelaar Professioneel/Pastel v22 Budget: twee grote knoppen bovenaan.
    Actieve stand volgt html[data-look]; keuze per app onthouden in app.js.
    🎨 Kleuren blijft daarnaast voor eigen kleuren. */
 .lookSwitch{display:flex;gap:10px;max-width:560px;margin:2px 0 12px}
@@ -128,16 +128,27 @@ html[data-look="pastel"] #quickAddFab{background:linear-gradient(135deg,#ab47bc,
 </style>
 
 <style>
-/* v21 fix: volledige bovenkant volgt schakelaar, oude roze kleurkeuze mag Professioneel niet overschrijven. */
+/* v22 fix: volledige bovenkant volgt schakelaar, oude roze kleurkeuze mag Professioneel niet overschrijven. */
 html[data-look="professioneel"] body{background:linear-gradient(180deg,#ffffff 0%,#ccfbf1 55%,#ffffff 100%)!important}
 html[data-look="professioneel"] .bar{background:#ccfbf1!important;border-bottom:4px solid #0f766e!important}
 html[data-look="pastel"] .bar{background:#ffccbc!important}
 .lookSwitch{display:flex!important;visibility:visible!important;opacity:1!important}
 </style>
 <script>
-/* v21: onthouden uiterlijk meteen toepassen (voorkomt flits). */
+/* v22: onthouden uiterlijk meteen toepassen (voorkomt flits). */
 try{var _look=localStorage.getItem("kgb_budget_look_v1");document.documentElement.setAttribute("data-look",_look==="pastel"?"pastel":"professioneel");}catch(e){document.documentElement.setAttribute("data-look","professioneel");}
 </script>
+
+<style>
+/* v22: vaste kosten, categoriebudget, zoeken/filteren */
+.v22box{background:var(--card);border:1px solid var(--bil-line);border-radius:24px;box-shadow:0 12px 32px rgba(0,0,0,.07);padding:18px 16px;margin:14px 0}
+.v22box h3{margin:0 0 8px}.v22form{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}.v22form input,.v22form select,.filterBar input,.filterBar select{padding:11px;border:1px solid var(--bil-line);border-radius:12px;font-size:15px;background:#fff;color:#111827}
+.v22form button,.filterBar button{padding:11px 14px;border-radius:12px;border:0;background:var(--bil);color:#fff;font-weight:800;cursor:pointer}
+.filterBar{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}.filterBar input[type=search]{flex:1;min-width:160px}
+.v22row{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:9px 0;border-bottom:1px solid var(--bil-line)}
+.catBudgetBar{height:12px;background:#e5e7eb;border-radius:99px;overflow:hidden;margin:6px 0}.catBudgetBar i{display:block;height:100%;border-radius:99px}
+.warn80{color:#b45309;font-weight:800}.warn100{color:#b91c1c;font-weight:800}
+</style>
 </head>
 
 <body>
@@ -146,7 +157,7 @@ try{var _look=localStorage.getItem("kgb_budget_look_v1");document.documentElemen
 
 <header class="bar">
   <h1>💰 KGB Budget</h1>
-  <span class="versionBadge">Versie v21 · 2027-01-01</span>
+  <span class="versionBadge">Versie v22 · 2027-01-01</span>
   <div class="lookSwitch" role="group" aria-label="Uiterlijk kiezen">
     <button type="button" class="lookBtn" data-look-btn="professioneel" aria-pressed="true">💼 Professioneel</button>
     <button type="button" class="lookBtn" data-look-btn="pastel" aria-pressed="false">🌸 Pastel</button>
@@ -168,7 +179,7 @@ try{var _look=localStorage.getItem("kgb_budget_look_v1");document.documentElemen
   <section id="dashboard" class="panel active">
 
     <div class="bil-hero" aria-label="Maandoverzicht">
-      <h2>Overzicht <span class="versionBadge" style="font-size:12px;vertical-align:middle">v21</span></h2>
+      <h2>Overzicht <span class="versionBadge" style="font-size:12px;vertical-align:middle">v22</span></h2>
             <div class="monthNav" style="display:flex;align-items:center;justify-content:center;gap:10px;margin:6px 0 2px">
         <button id="monthPrev" type="button" aria-label="Vorige maand" style="width:44px;height:44px;border-radius:50%;border:1px solid var(--bil-line);background:#fff;color:#0f766e;font-size:22px;font-weight:800;cursor:pointer">‹</button>
         <strong id="monthLabel" style="font-size:18px;text-transform:capitalize;min-width:150px">deze maand</strong>
@@ -194,6 +205,31 @@ try{var _look=localStorage.getItem("kgb_budget_look_v1");document.documentElemen
     <div class="bil-cats" aria-label="Uitgaven per categorie">
       <h3>Uitgaven per categorie deze maand</h3>
       <div id="bilCatList"><div class="bil-empty">Nog geen uitgaven in deze maand.</div></div>
+    </div>
+
+    <div class="v22box" aria-label="Vaste kosten">
+      <h3>🔁 Vaste kosten</h3>
+      <p style="margin:0;color:var(--muted)">Eén keer instellen, daarna per maand klaarzetten. Er wordt niets toegevoegd zonder jouw bevestiging en dubbels worden overgeslagen.</p>
+      <form id="addRecurring" class="v22form">
+        <input id="r_cat" type="text" placeholder="Categorie" required>
+        <input id="r_desc" type="text" placeholder="Omschrijving">
+        <input id="r_amount" type="text" inputmode="decimal" placeholder="Bedrag" required>
+        <select id="r_type"><option value="expense">Uitgave</option><option value="income">Inkomen</option></select>
+        <input id="r_day" type="number" min="1" max="31" value="1" aria-label="Dag van de maand" title="Dag van de maand">
+        <button type="submit">Vaste kost bewaren</button>
+      </form>
+      <div id="recurringList"></div>
+      <button id="applyRecurring" type="button" style="margin-top:12px;padding:13px 16px;border-radius:14px;border:0;background:var(--bil);color:#fff;font-weight:800;cursor:pointer">Vaste kosten klaarzetten voor gekozen maand</button>
+    </div>
+    <div class="v22box" aria-label="Budget per categorie">
+      <h3>🎯 Budget per categorie</h3>
+      <p style="margin:0;color:var(--muted)">Oranje vanaf 80%, rood boven je budget, voor de gekozen maand.</p>
+      <form id="addCatBudget" class="v22form">
+        <input id="cb_cat" type="text" placeholder="Categorie, bv. Eten" required>
+        <input id="cb_amount" type="text" inputmode="decimal" placeholder="Budget per maand" required>
+        <button type="submit">Budget bewaren</button>
+      </form>
+      <div id="catBudgetList"></div>
     </div>
     <div class="bil-cats" aria-label="Backup">
       <h3>💾 Backup</h3>
@@ -236,6 +272,12 @@ try{var _look=localStorage.getItem("kgb_budget_look_v1");document.documentElemen
       <button type="submit">➕ Toevoegen</button>
     </form>
 
+
+    <div class="filterBar" aria-label="Zoeken en filteren">
+      <input id="budgetSearch" type="search" placeholder="🔎 Zoek in budget…">
+      <select id="budgetMonthFilter"><option value="">Alle maanden</option><option value="selected">Gekozen maand</option></select>
+      <select id="budgetCatFilter"><option value="">Alle categorieën</option></select>
+    </div>
     <div class="tableWrap">
       <table id="tblBudget" class="grid">
         <thead>
@@ -293,7 +335,7 @@ try{var _look=localStorage.getItem("kgb_budget_look_v1");document.documentElemen
 
 </main>
 
-<footer><small>© KGB Budget · Versie v21 · 2027-01-01</small></footer>
+<footer><small>© KGB Budget · Versie v22 · 2027-01-01</small></footer>
 
 <!-- Tabs: ALWAYS work, even if app.js?v=1766169624 is broken -->
 <script>

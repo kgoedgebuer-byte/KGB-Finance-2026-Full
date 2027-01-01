@@ -96,6 +96,8 @@
     if (!Array.isArray(state.investments)) state.investments = [];
     if (!Array.isArray(state.crypto)) state.crypto = [];
     if (!Array.isArray(state.agenda)) state.agenda = [];
+    if (!Array.isArray(state.recurring)) state.recurring = [];
+    if (!state.catBudgets || typeof state.catBudgets !== "object" || Array.isArray(state.catBudgets)) state.catBudgets = {};
   }
 
   function persist() {
@@ -146,6 +148,159 @@
     return { income: round2(inc), expense: round2(exp), saldo: round2(inc - exp) };
   }
 
+
+  /* ---------- v22: vaste kosten, categoriebudget, zoeken/filteren, maandbalken ---------- */
+  function ensureV22() {
+    ensure();
+    if (!Array.isArray(state.recurring)) state.recurring = [];
+    if (!state.catBudgets || typeof state.catBudgets !== "object" || Array.isArray(state.catBudgets)) state.catBudgets = {};
+  }
+  function catSpent(cat, month) {
+    ensureV22(); var sum = 0;
+    state.budget.forEach(function (r) {
+      if (inMonth(r, month || selectedMonth) && String(r.cat || "").trim().toLowerCase() === String(cat || "").trim().toLowerCase()) sum += num(r.expense);
+    });
+    return round2(sum);
+  }
+  function recurringDue(month) {
+    ensureV22(); month = month || selectedMonth;
+    return state.recurring.filter(function (rec) {
+      if (!rec || rec.active === false) return false;
+      return !state.budget.some(function (r) {
+        if (!inMonth(r, month)) return false;
+        if (r.recurringId && rec.id && r.recurringId === rec.id) return true;
+        var amt = rec.type === "income" ? num(r.income) : num(r.expense);
+        return String(r.cat || "").trim().toLowerCase() === String(rec.cat || "").trim().toLowerCase() &&
+          String(r.desc || "").trim().toLowerCase() === String(rec.desc || "").trim().toLowerCase() &&
+          Math.abs(amt - Math.abs(num(rec.amount))) < 0.005;
+      });
+    });
+  }
+  function applyRecurring(month, confirmed) {
+    ensureV22(); month = month || selectedMonth;
+    var due = recurringDue(month);
+    if (!due.length) { if (typeof toast === "function") toast("Geen vaste kosten klaar te zetten voor " + monthLabel(month) + " (al aanwezig of nog niets ingesteld)."); return 0; }
+    if (!confirmed) {
+      var lines = due.map(function (r) { return "• " + (r.desc || r.cat) + " — € " + fmt(Math.abs(num(r.amount))) + " (" + (r.type === "income" ? "inkomen" : "uitgave") + ")"; }).join("\n");
+      if (!confirm("Deze vaste kosten klaarzetten voor " + monthLabel(month) + "?\n\n" + lines)) return 0;
+    }
+    var y = +month.slice(0, 4), m = +month.slice(5, 7);
+    var lastDay = new Date(y, m, 0).getDate();
+    due.forEach(function (rec) {
+      var day = Math.max(1, Math.min(lastDay, parseInt(rec.day, 10) || 1));
+      state.budget.push({
+        date: month + "-" + String(day).padStart(2, "0"),
+        cat: String(rec.cat || "Overig"), desc: String(rec.desc || ""),
+        income: rec.type === "income" ? round2(Math.abs(num(rec.amount))) : 0,
+        expense: rec.type === "income" ? 0 : round2(Math.abs(num(rec.amount))),
+        recurringId: rec.id || ""
+      });
+    });
+    saveAndRefresh();
+    if (typeof toast === "function") toast(due.length + " vaste kost(en) klaargezet voor " + monthLabel(month) + " ✅");
+    return due.length;
+  }
+  function monthBarsData(endMonth, count) {
+    var labels = [], inc = [], exp = [];
+    for (var i = (count || 6) - 1; i >= 0; i--) {
+      var key = shiftMonth(endMonth || selectedMonth, -i);
+      var t = monthTotals(key);
+      labels.push(monthLabel(key)); inc.push(t.income); exp.push(t.expense);
+    }
+    return { labels: labels, income: inc, expense: exp };
+  }
+  function applyFilters() {
+    ensureV22();
+    var qEl = document.getElementById("budgetSearch"), mEl = document.getElementById("budgetMonthFilter"), cEl = document.getElementById("budgetCatFilter");
+    var q = qEl ? qEl.value.trim().toLowerCase() : "", mf = mEl ? mEl.value : "", cf = cEl ? cEl.value : "";
+    document.querySelectorAll("#tblBudget tbody tr").forEach(function (tr) {
+      var inp = tr.querySelector("input[data-i]"); if (!inp) return;
+      var r = state.budget[+inp.getAttribute("data-i")]; if (!r) return;
+      var hay = [r.date, r.cat, r.desc, r.income, r.expense].join(" ").toLowerCase();
+      var show = (!q || hay.indexOf(q) !== -1) && (!mf || inMonth(r, selectedMonth)) && (!cf || String(r.cat || "") === cf);
+      tr.style.display = show ? "" : "none";
+    });
+    [["investSearch", "#tblInvest", state.investments, "name"], ["cryptoSearch", "#tblCrypto", state.crypto, "token"]].forEach(function (cfg) {
+      var el = document.getElementById(cfg[0]); if (!el || !Array.isArray(cfg[2])) return;
+      var query = el.value.trim().toLowerCase();
+      document.querySelectorAll(cfg[1] + " tbody tr").forEach(function (tr) {
+        var inp = tr.querySelector("input[data-i]"); if (!inp) return;
+        var r = cfg[2][+inp.getAttribute("data-i")]; if (!r) return;
+        var hay = [r.date, r[cfg[3]], r.qty, r.buy, r.sell].join(" ").toLowerCase();
+        tr.style.display = (!query || hay.indexOf(query) !== -1) ? "" : "none";
+      });
+    });
+  }
+  var v22Bound = false;
+  function bindV22() {
+    if (v22Bound) return; v22Bound = true;
+    var rf = document.getElementById("addRecurring");
+    if (rf) rf.addEventListener("submit", function (e) {
+      e.preventDefault(); ensureV22();
+      var cat = document.getElementById("r_cat").value.trim();
+      var amount = Math.abs(num(document.getElementById("r_amount").value));
+      if (!cat || !amount) { alert("Vul categorie en bedrag in."); return; }
+      state.recurring.push({ id: "rec-" + Date.now() + "-" + Math.floor(Math.random() * 9999), cat: cat,
+        desc: document.getElementById("r_desc").value.trim(), amount: round2(amount),
+        type: document.getElementById("r_type").value, day: Math.max(1, Math.min(31, parseInt(document.getElementById("r_day").value, 10) || 1)), active: true });
+      rf.reset(); document.getElementById("r_day").value = "1"; saveAndRefresh();
+      if (typeof toast === "function") toast("Vaste kost bewaard 🔁");
+    });
+    var applyBtn = document.getElementById("applyRecurring");
+    if (applyBtn) applyBtn.addEventListener("click", function () { applyRecurring(selectedMonth, false); });
+    var cf = document.getElementById("addCatBudget");
+    if (cf) cf.addEventListener("submit", function (e) {
+      e.preventDefault(); ensureV22();
+      var cat = document.getElementById("cb_cat").value.trim();
+      var amount = Math.abs(num(document.getElementById("cb_amount").value));
+      if (!cat || !amount) { alert("Vul categorie en budget in."); return; }
+      state.catBudgets[cat] = round2(amount); cf.reset(); saveAndRefresh();
+      if (typeof toast === "function") toast("Budget voor " + cat + " bewaard 🎯");
+    });
+    ["budgetSearch", "budgetMonthFilter", "budgetCatFilter", "investSearch", "cryptoSearch"].forEach(function (id) {
+      var el = document.getElementById(id);
+      if (el) { el.addEventListener("input", applyFilters); el.addEventListener("change", applyFilters); }
+    });
+    document.addEventListener("click", function (e) {
+      var delRec = e.target.closest ? e.target.closest("[data-rec-del]") : null;
+      var delCb = e.target.closest ? e.target.closest("[data-cb-del]") : null;
+      if (delRec) { ensureV22(); state.recurring.splice(+delRec.getAttribute("data-rec-del"), 1); saveAndRefresh(); }
+      if (delCb) { ensureV22(); delete state.catBudgets[delCb.getAttribute("data-cb-del")]; saveAndRefresh(); }
+    });
+  }
+  function renderV22() {
+    ensureV22(); bindV22();
+    var rl = document.getElementById("recurringList");
+    if (rl) {
+      rl.innerHTML = state.recurring.length ? state.recurring.map(function (r, i) {
+        return '<div class="v22row"><span><strong>' + esc(r.desc || r.cat) + '</strong> · ' + esc(r.cat) + ' · € ' + fmt(Math.abs(num(r.amount))) +
+          ' (' + (r.type === "income" ? "inkomen" : "uitgave") + ', dag ' + (parseInt(r.day, 10) || 1) + ')</span>' +
+          '<button type="button" data-rec-del="' + i + '" title="Verwijderen" style="border:0;background:none;font-size:18px;cursor:pointer">🗑️</button></div>';
+      }).join("") : '<p style="color:var(--muted)">Nog geen vaste kosten ingesteld.</p>';
+    }
+    var cl = document.getElementById("catBudgetList");
+    if (cl) {
+      var cats = Object.keys(state.catBudgets);
+      cl.innerHTML = cats.length ? cats.map(function (cat) {
+        var limit = num(state.catBudgets[cat]), spent = catSpent(cat, selectedMonth);
+        var pct = limit ? Math.round(spent / limit * 100) : 0;
+        var color = pct > 100 ? "#dc2626" : pct >= 80 ? "#f59e0b" : "#22c55e";
+        var cls = pct > 100 ? "warn100" : pct >= 80 ? "warn80" : "";
+        var note = pct > 100 ? "⚠️ € " + fmt(spent - limit) + " over budget" : pct >= 80 ? "⚠️ bijna op: nog € " + fmt(limit - spent) : "nog € " + fmt(limit - spent) + " over";
+        return '<div style="padding:9px 0;border-bottom:1px solid var(--bil-line)"><div class="v22row" style="border:0;padding:0"><span><strong>' + esc(cat) + '</strong> · € ' + fmt(spent) + ' van € ' + fmt(limit) + ' (' + pct + '%)</span>' +
+          '<button type="button" data-cb-del="' + esc(cat) + '" title="Verwijderen" style="border:0;background:none;font-size:18px;cursor:pointer">🗑️</button></div>' +
+          '<div class="catBudgetBar"><i style="width:' + Math.min(100, pct) + '%;background:' + color + '"></i></div><span class="' + cls + '">' + note + '</span></div>';
+      }).join("") : '<p style="color:var(--muted)">Nog geen categoriebudget ingesteld, bv. Eten €400.</p>';
+    }
+    var sel = document.getElementById("budgetCatFilter");
+    if (sel) {
+      var cur = sel.value, seen = {}, opts = ['<option value="">Alle categorieën</option>'];
+      state.budget.forEach(function (r) { var c = String(r.cat || "").trim(); if (c && !seen[c]) { seen[c] = 1; opts.push('<option value="' + esc(c) + '">' + esc(c) + '</option>'); } });
+      sel.innerHTML = opts.join(""); sel.value = seen[cur] ? cur : "";
+    }
+    applyFilters();
+  }
+
   /* ---------- berekeningsstand ---------- */
 
   function getMode() {
@@ -165,21 +320,31 @@
   /* ---------- formules ---------- */
 
   function investNet(r, mode) {
-    var buy = num(r.buy), sell = num(r.sell), div = num(r.div), qty = num(r.qty);
+    var buy = num(r.buy), sell = num(r.sell), div = num(r.div), qty = num(r.qty), costs = num(r.costs);
     var net = (mode || calcMode) === "per"
-      ? (sell - buy) * qty + div
-      : sell + div - buy;
+      ? (sell - buy) * qty + div - costs
+      : sell + div - buy - costs;
     return round2(net);
   }
 
   function cryptoNet(r, mode) {
-    var buy = num(r.buy), sell = num(r.sell), qty = num(r.qty);
+    var buy = num(r.buy), sell = num(r.sell), qty = num(r.qty), costs = num(r.costs);
     var net = (mode || calcMode) === "per"
-      ? (sell - buy) * qty
-      : sell - buy;
+      ? (sell - buy) * qty - costs
+      : sell - buy - costs;
     return round2(net);
   }
 
+  function profitPct(r, net) {
+    var basis = calcMode === "per" ? num(r.buy) * num(r.qty) : num(r.buy);
+    if (!basis) return null;
+    return round2(net / Math.abs(basis) * 100);
+  }
+  function pctCell(r) {
+    var net = (r.profit || 0) - (r.loss || 0);
+    var pct = profitPct(r, net);
+    return '<td data-cell="pct">' + (pct === null ? "—" : fmt(pct) + " %") + "</td>";
+  }
   function applyProfitLoss(row, net) {
     row.profit = net > 0 ? net : 0;
     row.loss = net < 0 ? round2(-net) : 0;
@@ -326,6 +491,10 @@
       });
     } else {
       var labels = [], incData = [], expData = [], runInc = 0, runExp = 0;
+      if (chartType === "bar") {
+        var bars = monthBarsData(selectedMonth, 6);
+        labels = bars.labels; incData = bars.income; expData = bars.expense;
+      } else {
       state.budget.filter(function (r) { return inMonth(r, selectedMonth); }).slice()
         .sort(function (a, b) { return String(a.date || "") < String(b.date || "") ? -1 : 1; })
         .forEach(function (r) {
@@ -335,6 +504,7 @@
           incData.push(runInc);
           expData.push(runExp);
         });
+      }
       chart = new window.Chart(ctx, {
         type: chartType === "bar" ? "bar" : "line",
         data: { labels: labels, datasets: [
@@ -399,8 +569,9 @@
         inputCell("number", r.buy === undefined ? "" : r.buy, "buy", i, "0.01") +
         inputCell("number", r.sell === undefined ? "" : r.sell, "sell", i, "0.01") +
         inputCell("number", r.div === undefined ? "" : r.div, "div", i, "0.01") +
+        inputCell("number", r.costs === undefined ? "" : r.costs, "costs", i, "0.01") +
         '<td data-cell="profit">' + fmt(r.profit || 0) + "</td>" +
-        '<td data-cell="loss">' + fmt(r.loss || 0) + "</td>" +
+        '<td data-cell="loss">' + fmt(r.loss || 0) + "</td>" + pctCell(r) +
         actionBtns(i) + "</tr>";
     }).join("");
   }
@@ -416,8 +587,9 @@
         inputCell("number", r.qty === undefined ? "" : r.qty, "qty", i, "0.0001") +
         inputCell("number", r.buy === undefined ? "" : r.buy, "buy", i, "0.01") +
         inputCell("number", r.sell === undefined ? "" : r.sell, "sell", i, "0.01") +
+        inputCell("number", r.costs === undefined ? "" : r.costs, "costs", i, "0.01") +
         '<td data-cell="profit">' + fmt(r.profit || 0) + "</td>" +
-        '<td data-cell="loss">' + fmt(r.loss || 0) + "</td>" +
+        '<td data-cell="loss">' + fmt(r.loss || 0) + "</td>" + pctCell(r) +
         actionBtns(i) + "</tr>";
     }).join("");
   }
@@ -497,6 +669,7 @@
     renderInvest();
     renderCrypto();
     renderAgenda();
+    renderV22();
     syncModeUI();
   }
 
@@ -516,7 +689,7 @@
 
   /* ---------- bewerken zonder focusverlies ---------- */
 
-  var NUM_KEYS = ["income", "expense", "qty", "buy", "sell", "div"];
+  var NUM_KEYS = ["income", "expense", "qty", "buy", "sell", "div", "costs"];
 
   function updateRowCells(tableId, list, netFn) {
     // Alleen winst/verlies- of saldocellen bijwerken; inputs blijven staan.
@@ -546,6 +719,8 @@
       var l = tr.querySelector('[data-cell="loss"]');
       if (p) p.textContent = fmt(row.profit);
       if (l) l.textContent = fmt(row.loss);
+      var pc = tr.querySelector('[data-cell="pct"]');
+      if (pc) { var pct = profitPct(row, net); pc.textContent = pct === null ? "—" : fmt(pct) + " %"; }
     });
   }
 
@@ -658,7 +833,7 @@
   function exportData() {
     ensure(); recalcAll();
     return {
-      app: "KGB Finance", kind: "kgb-finance-backup", version: 17,
+      app: "KGB Finance", kind: "kgb-finance-backup", version: 22,
       exportedAt: new Date().toISOString(),
       data: JSON.parse(JSON.stringify(state)),
       theme: safeParse(localStorage.getItem(THEME_KEY)),
@@ -684,11 +859,12 @@
   function normalizeImported(raw) {
     if (!raw || typeof raw !== "object") return null;
     var d = (raw.data && typeof raw.data === "object") ? raw.data : raw;
-    var out = { budget: [], investments: [], crypto: [], agenda: [] };
+    var out = { budget: [], investments: [], crypto: [], agenda: [], recurring: [], catBudgets: {} };
     var any = false;
-    Object.keys(out).forEach(function (k) {
+    ["budget","investments","crypto","agenda","recurring"].forEach(function (k) {
       if (Array.isArray(d[k])) { out[k] = d[k].filter(function (r) { return r && typeof r === "object"; }); any = true; }
     });
+    if (d.catBudgets && typeof d.catBudgets === "object" && !Array.isArray(d.catBudgets)) out.catBudgets = d.catBudgets;
     return any ? out : null;
   }
 
@@ -701,7 +877,7 @@
       state = incoming;
       added = incoming.budget.length + incoming.investments.length + incoming.crypto.length + incoming.agenda.length;
     } else {
-      ["budget", "investments", "crypto", "agenda"].forEach(function (k) {
+      ["budget", "investments", "crypto", "agenda", "recurring"].forEach(function (k) {
         var seen = {};
         state[k].forEach(function (r) { seen[JSON.stringify(r)] = true; });
         incoming[k].forEach(function (r) {
@@ -710,6 +886,7 @@
         });
       });
     }
+    if (incoming.catBudgets) { ensureV22(); Object.assign(state.catBudgets, incoming.catBudgets); }
     if (raw && raw.theme && typeof raw.theme === "object") {
       try { localStorage.setItem(THEME_KEY, JSON.stringify(raw.theme)); } catch (e) { /* negeren */ }
       theme = Object.assign({}, defaultTheme, raw.theme); applyTheme(); buildSwatches();
@@ -1074,13 +1251,13 @@
     bindForm("addInvest", "i_date", function () {
       state.investments.push({
         date: val("i_date") || today(), name: val("i_name").trim(), qty: num(val("i_qty")),
-        buy: num(val("i_buy")), sell: num(val("i_sell")), div: num(val("i_div"))
+        buy: num(val("i_buy")), sell: num(val("i_sell")), div: num(val("i_div")), costs: num(val("i_costs"))
       });
     });
     bindForm("addCrypto", "c_date", function () {
       state.crypto.push({
         date: val("c_date") || today(), token: val("c_token").trim(), qty: num(val("c_qty")),
-        buy: num(val("c_buy")), sell: num(val("c_sell"))
+        buy: num(val("c_buy")), sell: num(val("c_sell")), costs: num(val("c_costs"))
       });
     });
     bindForm("addAgenda", "a_date", function () {
@@ -1172,7 +1349,7 @@
     getLook: function () { return look; }, setLook: setLook,
     setSelectedMonth: function (m) { selectedMonth = m; refresh(); },
     exportData: exportData, importData: importData, addQuick: addQuick,
-    normalizeImported: normalizeImported
+    normalizeImported: normalizeImported, recurringDue: recurringDue, applyRecurring: applyRecurring, catSpent: catSpent, monthBarsData: monthBarsData, profitPct: profitPct
   };
 
   if (document.readyState === "loading") {
