@@ -13,10 +13,10 @@
 
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
-  <title>KGB Budget — v20</title><link rel="manifest" href="manifest.webmanifest?v=1766396862"><meta name="theme-color" content="#0f766e"><link rel="stylesheet" href="styles.css?v=1766169624?v=20251219192508" />
+  <title>KGB Budget — v21</title><link rel="manifest" href="manifest.webmanifest?v=1766396862"><meta name="theme-color" content="#0f766e"><link rel="stylesheet" href="styles.css?v=1766169624?v=20251219192508" />
 
   <script defer src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js?v=20251219165610"></script>
-  <script defer src="app.js?v=20270101v20"></script>
+  <script defer src="app.js?v=20270101v21"></script>
   <script defer src="../common/kgb_year_dropdown.js?v=20251219165610"></script>
 
 <link rel="icon" href="icons/icon-192-maskable-1766396862.png" type="image/png">
@@ -74,10 +74,25 @@ td,th{font-variant-numeric:tabular-nums}
 .swatches button{border-radius:50%;width:32px;height:32px}
 #themeCustom{width:56px;height:40px;padding:2px;vertical-align:middle;cursor:pointer}
 @media (max-width:560px){.bil-rings{gap:16px}.bil-ring{width:132px;height:132px}.bil-ring .in{width:102px;height:102px}.bil-ring .amt{font-size:18px}}
+
+/* Grafiekkleuren v21: compact paneel bij Lijn/Balk/Cirkel. */
+.chartColorsBtn{border:1px solid var(--bil-line,#ddd);background:#fff;border-radius:999px;padding:8px 14px;font-weight:800;cursor:pointer}
+.chartColorsPanel{margin-top:10px;background:var(--card,#fff);border:1px solid var(--bil-line,#ddd);border-radius:18px;padding:12px 14px}
+.chartColorsPanel[hidden]{display:none}
+.chartColorRow{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0}
+.chartColorRow strong{min-width:92px}
+.chartSwatch{width:34px;height:34px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.18);cursor:pointer;padding:0}
+.chartSwatch.active{box-shadow:0 0 0 3px #111827}
+.chartColorRow input[type=color]{width:44px;height:36px;border:0;background:none;padding:0;cursor:pointer}
+
+/* v21: gekozen grafiekkleuren ook op bovenste maandcirkels. */
+:root{--chart-expense:#e53935;--chart-income:#1e88e5}
+.bil-ring.spent{background:conic-gradient(var(--chart-expense) calc(var(--p)*1%),color-mix(in srgb,var(--chart-expense) 18%,white) 0)}
+.bil-ring.earned{background:conic-gradient(var(--chart-income) calc(var(--p)*1%),color-mix(in srgb,var(--chart-income) 18%,white) 0)}
 </style>
 
 <style>
-/* Professionele kleur v20 Budget: fris groen accent, rustig licht bovenop pastel.
+/* Professionele kleur v21 Budget: fris groen accent, rustig licht bovenop pastel.
    Eigen kleur, zelfde familie als Finance. 🎨 Kleuren blijft persoonlijke keuze. */
 :root{--pro:#115e59;--pro2:#0f766e;--pro-soft:#ccfbf1}
 .bar{border-bottom:4px solid var(--pro2)}
@@ -88,7 +103,7 @@ footer{text-align:center;padding:18px 12px 90px;color:var(--muted);font-weight:7
 </style>
 
 <style>
-/* Schakelaar Professioneel/Pastel v20 Budget: twee grote knoppen bovenaan.
+/* Schakelaar Professioneel/Pastel v21 Budget: twee grote knoppen bovenaan.
    Actieve stand volgt html[data-look]; keuze per app onthouden in app.js.
    🎨 Kleuren blijft daarnaast voor eigen kleuren. */
 .lookSwitch{display:flex;gap:10px;max-width:560px;margin:2px 0 12px}
@@ -113,14 +128,14 @@ html[data-look="pastel"] #quickAddFab{background:linear-gradient(135deg,#ab47bc,
 </style>
 
 <style>
-/* v20 fix: volledige bovenkant volgt schakelaar, oude roze kleurkeuze mag Professioneel niet overschrijven. */
+/* v21 fix: volledige bovenkant volgt schakelaar, oude roze kleurkeuze mag Professioneel niet overschrijven. */
 html[data-look="professioneel"] body{background:linear-gradient(180deg,#ffffff 0%,#ccfbf1 55%,#ffffff 100%)!important}
 html[data-look="professioneel"] .bar{background:#ccfbf1!important;border-bottom:4px solid #0f766e!important}
 html[data-look="pastel"] .bar{background:#ffccbc!important}
 .lookSwitch{display:flex!important;visibility:visible!important;opacity:1!important}
 </style>
 <script>
-/* v20: onthouden uiterlijk meteen toepassen (voorkomt flits). */
+/* v21: onthouden uiterlijk meteen toepassen (voorkomt flits). */
 try{var _look=localStorage.getItem("kgb_budget_look_v1");document.documentElement.setAttribute("data-look",_look==="pastel"?"pastel":"professioneel");}catch(e){document.documentElement.setAttribute("data-look","professioneel");}
 </script>
 </head>
@@ -131,7 +146,7 @@ try{var _look=localStorage.getItem("kgb_budget_look_v1");document.documentElemen
 
 <header class="bar">
   <h1>💰 KGB Budget</h1>
-  <span class="versionBadge">Versie v20 · 2027-01-01</span>
+  <span class="versionBadge">Versie v21 · 2027-01-01</span>
   <div class="lookSwitch" role="group" aria-label="Uiterlijk kiezen">
     <button type="button" class="lookBtn" data-look-btn="professioneel" aria-pressed="true">💼 Professioneel</button>
     <button type="button" class="lookBtn" data-look-btn="pastel" aria-pressed="false">🌸 Pastel</button>
@@ -153,7 +168,7 @@ try{var _look=localStorage.getItem("kgb_budget_look_v1");document.documentElemen
   <section id="dashboard" class="panel active">
 
     <div class="bil-hero" aria-label="Maandoverzicht">
-      <h2>Overzicht <span class="versionBadge" style="font-size:12px;vertical-align:middle">v20</span></h2>
+      <h2>Overzicht <span class="versionBadge" style="font-size:12px;vertical-align:middle">v21</span></h2>
             <div class="monthNav" style="display:flex;align-items:center;justify-content:center;gap:10px;margin:6px 0 2px">
         <button id="monthPrev" type="button" aria-label="Vorige maand" style="width:44px;height:44px;border-radius:50%;border:1px solid var(--bil-line);background:#fff;color:#0f766e;font-size:22px;font-weight:800;cursor:pointer">‹</button>
         <strong id="monthLabel" style="font-size:18px;text-transform:capitalize;min-width:150px">deze maand</strong>
@@ -197,7 +212,12 @@ try{var _look=localStorage.getItem("kgb_budget_look_v1");document.documentElemen
         <label><input type="radio" name="ctype" value="bar"> Balk</label>
         <label><input type="radio" name="ctype" value="pie"> Cirkel</label>
       </div>
-      <div class="right"></div>
+      <div class="right"><button type="button" id="chartColorsBtn" class="chartColorsBtn" aria-expanded="false">🎨 Grafiekkleuren</button></div>
+    </div>
+    <div id="chartColorsPanel" class="chartColorsPanel" hidden>
+      <div class="chartColorRow" data-chart-color-row="expense"><strong>Uitgegeven</strong></div>
+      <div class="chartColorRow" data-chart-color-row="income"><strong>Verdiend</strong></div>
+      <small> tik een kleur of kies zelf; grafiek én bovenste cirkels veranderen meteen en je keuze blijft in deze app bewaard.</small>
     </div>
 
     <canvas id="saldoChart" height="160"></canvas>
@@ -273,7 +293,7 @@ try{var _look=localStorage.getItem("kgb_budget_look_v1");document.documentElemen
 
 </main>
 
-<footer><small>© KGB Budget · Versie v20 · 2027-01-01</small></footer>
+<footer><small>© KGB Budget · Versie v21 · 2027-01-01</small></footer>
 
 <!-- Tabs: ALWAYS work, even if app.js?v=1766169624 is broken -->
 <script>

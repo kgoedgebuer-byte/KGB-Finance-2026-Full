@@ -219,6 +219,70 @@
     try { localStorage.setItem(PREF_KEY, JSON.stringify(Object.assign(cur, obj))); } catch (e) { /* negeren */ }
   }
 
+
+  /* Grafiekkleuren v21: Uitgegeven en Verdiend apart, per app onthouden. */
+  var CHART_COLOR_KEY = "kgb_finance_chart_colors_v1";
+  var chartColors = { expense: "#e53935", income: "#1e88e5" };
+  try {
+    var savedChartColors = JSON.parse(localStorage.getItem(CHART_COLOR_KEY) || "{}");
+    if (/^#[0-9a-f]{6}$/i.test(savedChartColors.expense || "")) chartColors.expense = savedChartColors.expense;
+    if (/^#[0-9a-f]{6}$/i.test(savedChartColors.income || "")) chartColors.income = savedChartColors.income;
+  } catch (e) { /* standaard rood/blauw */ }
+  var CHART_PALETTE = ["#e53935","#1e88e5","#7c3aed","#0f766e","#f59e0b","#111827",
+    "#f9a8d4","#93c5fd","#c4b5fd","#6ee7b7","#fcd34d","#fca5a5"];
+  function chartAlpha(hex, a) {
+    var n = parseInt(hex.slice(1), 16);
+    return "rgba(" + (n >> 16 & 255) + "," + (n >> 8 & 255) + "," + (n & 255) + "," + a + ")";
+  }
+  function saveChartColors() {
+    try { localStorage.setItem(CHART_COLOR_KEY, JSON.stringify(chartColors)); } catch (e) { /* negeren */ }
+  }
+  function applyChartColors() {
+    document.documentElement.style.setProperty("--chart-expense", chartColors.expense);
+    document.documentElement.style.setProperty("--chart-income", chartColors.income);
+  }
+  function syncChartColorUI() {
+    document.querySelectorAll("[data-chart-color-row]").forEach(function (row) {
+      var kind = row.getAttribute("data-chart-color-row");
+      row.querySelectorAll(".chartSwatch").forEach(function (b) {
+        b.classList.toggle("active", b.getAttribute("data-color").toLowerCase() === chartColors[kind].toLowerCase());
+      });
+      var picker = row.querySelector('input[type="color"]');
+      if (picker) picker.value = chartColors[kind];
+    });
+  }
+  function initChartColors() {
+    var btn = document.getElementById("chartColorsBtn");
+    var panel = document.getElementById("chartColorsPanel");
+    if (!btn || !panel || panel.getAttribute("data-ready")) return;
+    panel.setAttribute("data-ready", "1");
+    btn.addEventListener("click", function () {
+      panel.hidden = !panel.hidden;
+      btn.setAttribute("aria-expanded", panel.hidden ? "false" : "true");
+    });
+    panel.querySelectorAll("[data-chart-color-row]").forEach(function (row) {
+      var kind = row.getAttribute("data-chart-color-row");
+      CHART_PALETTE.forEach(function (color) {
+        var b = document.createElement("button");
+        b.type = "button"; b.className = "chartSwatch"; b.style.background = color;
+        b.setAttribute("data-color", color); b.title = color; b.setAttribute("aria-label", "Kleur " + color);
+        b.addEventListener("click", function () {
+          chartColors[kind] = color; saveChartColors(); applyChartColors(); syncChartColorUI(); renderDashboard();
+        });
+        row.appendChild(b);
+      });
+      var picker = document.createElement("input");
+      picker.type = "color"; picker.value = chartColors[kind];
+      picker.title = "Eigen kleur kiezen"; picker.setAttribute("aria-label", "Eigen kleur kiezen");
+      picker.addEventListener("input", function () {
+        chartColors[kind] = picker.value; saveChartColors(); applyChartColors(); syncChartColorUI(); renderDashboard();
+      });
+      row.appendChild(picker);
+    });
+    applyChartColors();
+    syncChartColorUI();
+  }
+
   function renderTotals() {
     var t = totals();
     var map = { totIncome: t.income, totExpense: t.expense, totSaldo: t.saldo, totInvest: t.invest, totCrypto: t.crypto };
@@ -257,22 +321,27 @@
     if (chartType === "pie") {
       chart = new window.Chart(ctx, {
         type: "pie",
-        data: { labels: ["Inkomen", "Uitgave"], datasets: [{ data: [t.income, t.expense] }] },
+        data: { labels: ["Verdiend", "Uitgegeven"], datasets: [{ data: [t.income, t.expense], backgroundColor: [chartColors.income, chartColors.expense], borderColor: "#ffffff", borderWidth: 2 }] },
         options: { plugins: { legend: { position: "bottom" } } }
       });
     } else {
-      var labels = [], data = [], run = 0;
+      var labels = [], incData = [], expData = [], runInc = 0, runExp = 0;
       state.budget.filter(function (r) { return inMonth(r, selectedMonth); }).slice()
         .sort(function (a, b) { return String(a.date || "") < String(b.date || "") ? -1 : 1; })
         .forEach(function (r) {
-          run = round2(run + num(r.income) - num(r.expense));
+          runInc = round2(runInc + num(r.income));
+          runExp = round2(runExp + num(r.expense));
           labels.push(r.date || "");
-          data.push(run);
+          incData.push(runInc);
+          expData.push(runExp);
         });
       chart = new window.Chart(ctx, {
         type: chartType === "bar" ? "bar" : "line",
-        data: { labels: labels, datasets: [{ label: "Saldo", data: data, tension: 0.25 }] },
-        options: { plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true } } }
+        data: { labels: labels, datasets: [
+          { label: "Verdiend", data: incData, tension: 0.25, borderColor: chartColors.income, backgroundColor: chartAlpha(chartColors.income, chartType === "bar" ? 0.85 : 0.18), fill: chartType !== "bar", pointBackgroundColor: chartColors.income },
+          { label: "Uitgegeven", data: expData, tension: 0.25, borderColor: chartColors.expense, backgroundColor: chartAlpha(chartColors.expense, chartType === "bar" ? 0.85 : 0.18), fill: chartType !== "bar", pointBackgroundColor: chartColors.expense }
+        ] },
+        options: { plugins: { legend: { position: "bottom" } }, scales: { y: { beginAtZero: true } } }
       });
     }
   }
@@ -871,7 +940,7 @@
   var theme = defaultTheme;
   try { theme = Object.assign({}, defaultTheme, JSON.parse(localStorage.getItem(THEME_KEY) || "null") || {}); } catch (e) { theme = defaultTheme; }
 
-  /* Schakelaar Professioneel/Pastel v20: keuze per app onthouden.
+  /* Schakelaar Professioneel/Pastel v21: keuze per app onthouden.
      Eigen kleuren via 🎨 Kleuren blijven per stand bewaard (slot per look);
      gegevens/berekeningen ongemoeid. */
   var LOOK_KEY = "kgb_finance_look_v1";
@@ -1026,6 +1095,7 @@
     bindTable("#tblCrypto", "crypto", cryptoNet);
     bindTable("#tblAgenda", "agenda", null);
 
+    initChartColors();
     $$('input[name="ctype"]').forEach(function (r) {
       if (r.value === chartType) r.checked = true;
       r.addEventListener("change", function () {
