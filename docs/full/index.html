@@ -13,12 +13,12 @@
 
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
-  <title>KGB Finance 2025 — Web (Full)</title>
+  <title>KGB Finance — Professionele versie v18</title>
 
-  <link rel="manifest" href="manifest.webmanifest?v=1766396862"><meta name="theme-color" content="#ede9fe"><link rel="stylesheet" href="styles.css?v=pwa-20251220194252" />
+  <link rel="manifest" href="manifest.webmanifest?v=1766396862"><meta name="theme-color" content="#4c1d95"><link rel="stylesheet" href="styles.css?v=pwa-20251220194252" />
 
   <script defer src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
-  <script defer src="app.js?v=20270101"></script>
+  <script defer src="app.js?v=20270101v18"></script>
 
   <!-- Jaar dropdown injectie -->
   <script defer src="../common/kgb_year_dropdown.js"></script>
@@ -97,11 +97,23 @@ td,th{font-variant-numeric:tabular-nums}
 #themeCustom{width:56px;height:40px;padding:2px;vertical-align:middle;cursor:pointer}
 @media (max-width:560px){.bil-rings{gap:16px}.bil-ring{width:132px;height:132px}.bil-ring .in{width:102px;height:102px}.bil-ring .amt{font-size:18px}}
 </style>
+
+<style>
+/* Professionele kleur v18 Finance: diep paars accent, rustig licht bovenop pastel.
+   🎨 Kleuren blijft persoonlijke keuze; gegevens ongemoeid. */
+:root{--pro:#4c1d95;--pro2:#7c3aed;--pro-soft:#ede9fe}
+.bar{border-bottom:4px solid var(--pro2)}
+.bar h1{color:var(--pro)}
+.versionBadge{display:inline-block;margin:2px 0 10px;padding:5px 12px;border-radius:999px;background:linear-gradient(135deg,var(--pro),var(--pro2));color:#fff;font-size:13px;font-weight:800;letter-spacing:.02em;box-shadow:0 6px 16px rgba(76,29,149,.25)}
+.bil-hero{border-top:5px solid var(--pro2)}
+footer{text-align:center;padding:18px 12px 90px;color:var(--muted);font-weight:700}
+</style>
 </head>
 
 <body>
 <header class="bar">
-  <h1>💰 KGB Finance 2025 — Web (Full)</h1>
+  <h1>💰 KGB Finance</h1>
+  <span class="versionBadge">Professionele versie · v18 · 2027-01-01</span>
 
   <nav class="tabs">
     <button data-tab="dashboard" class="tab active">Dashboard</button>
@@ -121,7 +133,7 @@ td,th{font-variant-numeric:tabular-nums}
   <section id="dashboard" class="panel active">
 
     <div class="bil-hero" aria-label="Maandoverzicht">
-      <h2>Overzicht</h2>
+      <h2>Overzicht <span class="versionBadge" style="font-size:12px;vertical-align:middle">v18</span></h2>
             <div class="monthNav" style="display:flex;align-items:center;justify-content:center;gap:10px;margin:6px 0 2px">
         <button id="monthPrev" type="button" aria-label="Vorige maand" style="width:44px;height:44px;border-radius:50%;border:1px solid var(--bil-line);background:#fff;color:#6d28d9;font-size:22px;font-weight:800;cursor:pointer">‹</button>
         <strong id="monthLabel" style="font-size:18px;text-transform:capitalize;min-width:150px">deze maand</strong>
@@ -289,7 +301,7 @@ td,th{font-variant-numeric:tabular-nums}
   </section>
 </main>
 
-<footer><small>© KGB Finance 2025 · versie 2027-01-01 · v17 · updatebalk</small></footer>
+<footer><small>© KGB Finance · Professionele versie v18 · 2027-01-01</small></footer>
 <script>
 /* 🎨 Kleuren (2026-12-29): opent het compacte kleurenpaneel (Thema-tab).
    Kleuren staan niet op het hoofdscherm; gegevens blijven ongemoeid. */

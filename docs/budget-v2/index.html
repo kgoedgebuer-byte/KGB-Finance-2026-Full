@@ -13,10 +13,10 @@
 
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
-  <title>KGB Finance 2025 — Budget</title><link rel="manifest" href="manifest.webmanifest?v=1766396862"><meta name="theme-color" content="#ede9fe"><link rel="stylesheet" href="styles.css?v=1766169624?v=20251219192508" />
+  <title>KGB Budget — Professionele versie v18</title><link rel="manifest" href="manifest.webmanifest?v=1766396862"><meta name="theme-color" content="#0f766e"><link rel="stylesheet" href="styles.css?v=1766169624?v=20251219192508" />
 
   <script defer src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js?v=20251219165610"></script>
-  <script defer src="app.js?v=20270101"></script>
+  <script defer src="app.js?v=20270101v18"></script>
   <script defer src="../common/kgb_year_dropdown.js?v=20251219165610"></script>
 
 <link rel="icon" href="icons/icon-192-maskable-1766396862.png" type="image/png">
@@ -27,16 +27,16 @@
    paars accent, grote maandcirkels, categoriekaarten met icoontjes.
    Alleen stijlideeen, geen Bilance-code/logo. Gegevens, berekeningen,
    bewaarde kleurkeuze en updatebalk blijven ongemoeid. */
-:root{--bil:#7c3aed;--bil2:#a78bfa;--bil-soft:#ede9fe;--bil-line:#e9e4f7}
-body{background:linear-gradient(180deg,#fbfaff 0%,var(--bg2) 55%,#f3efff 100%);min-height:100%}
-.bar{background:rgba(255,255,255,.82);backdrop-filter:blur(8px);border-radius:0 0 24px 24px;box-shadow:0 8px 28px rgba(76,29,149,.08);padding-bottom:14px;margin-bottom:14px}
-.bar h1{letter-spacing:.01em;color:#2e1065}
-.tab{background:#fff;border:1px solid var(--bil-line);color:#4c1d95;border-radius:999px;padding:9px 16px;font-weight:600;box-shadow:0 2px 8px rgba(76,29,149,.05)}
-.tab.active{background:linear-gradient(135deg,var(--bil),#9333ea);border-color:transparent;color:#fff;box-shadow:0 8px 18px rgba(124,58,237,.28)}
-#kleurenBtn{border:1px dashed var(--bil2);color:#6d28d9;background:#fff;border-radius:999px;padding:9px 16px;cursor:pointer;font-weight:700}
+:root{--bil:#0f766e;--bil2:#2dd4bf;--bil-soft:#ccfbf1;--bil-line:#d7f0ea}
+body{background:linear-gradient(180deg,#f7fffc 0%,var(--bg2) 55%,#ecfdf5 100%);min-height:100%}
+.bar{background:rgba(255,255,255,.82);backdrop-filter:blur(8px);border-radius:0 0 24px 24px;box-shadow:0 8px 28px rgba(15,118,110,.08);padding-bottom:14px;margin-bottom:14px}
+.bar h1{letter-spacing:.01em;color:#134e4a}
+.tab{background:#fff;border:1px solid var(--bil-line);color:#115e59;border-radius:999px;padding:9px 16px;font-weight:600;box-shadow:0 2px 8px rgba(15,118,110,.05)}
+.tab.active{background:linear-gradient(135deg,var(--bil),#14b8a6);border-color:transparent;color:#fff;box-shadow:0 8px 18px rgba(15,118,110,.28)}
+#kleurenBtn{border:1px dashed var(--bil2);color:#0f766e;background:#fff;border-radius:999px;padding:9px 16px;cursor:pointer;font-weight:700}
 main{max-width:980px;margin:0 auto}
-.panel h2{color:#2e1065}
-.bil-hero{background:var(--card);border:1px solid var(--bil-line);border-radius:24px;box-shadow:0 12px 32px rgba(76,29,149,.08);padding:20px 16px 16px;margin-bottom:14px;text-align:center}
+.panel h2{color:#134e4a}
+.bil-hero{background:var(--card);border:1px solid var(--bil-line);border-radius:24px;box-shadow:0 12px 32px rgba(15,118,110,.08);padding:20px 16px 16px;margin-bottom:14px;text-align:center}
 .bil-hero h2{margin:0 0 4px;font-size:18px}
 .bil-hero .sub{color:var(--muted);font-size:13px;margin-bottom:14px}
 .bil-rings{display:flex;justify-content:center;gap:28px;flex-wrap:wrap}
@@ -48,12 +48,12 @@ main{max-width:980px;margin:0 auto}
 .bil-saldo{margin-top:14px;font-size:15px}
 .bil-saldo strong{font-size:20px;font-variant-numeric:tabular-nums}
 .cards{gap:12px}
-.card{background:var(--card);border:1px solid var(--bil-line);border-top:4px solid var(--bil2);border-radius:20px;padding:16px;box-shadow:0 10px 26px rgba(76,29,149,.07)}
+.card{background:var(--card);border:1px solid var(--bil-line);border-top:4px solid var(--bil2);border-radius:20px;padding:16px;box-shadow:0 10px 26px rgba(15,118,110,.07)}
 .card .k{font-weight:700;text-transform:uppercase;letter-spacing:.03em;font-size:12px}
 .card .v{font-variant-numeric:tabular-nums}
 #totSaldo{font-size:28px}
-.bil-cats{background:var(--card);border:1px solid var(--bil-line);border-radius:24px;box-shadow:0 12px 32px rgba(76,29,149,.08);padding:18px 16px;margin:14px 0}
-.bil-cats h3{margin:0 0 12px;color:#2e1065;font-size:17px}
+.bil-cats{background:var(--card);border:1px solid var(--bil-line);border-radius:24px;box-shadow:0 12px 32px rgba(15,118,110,.08);padding:18px 16px;margin:14px 0}
+.bil-cats h3{margin:0 0 12px;color:#134e4a;font-size:17px}
 .bil-cat{display:flex;align-items:center;gap:12px;padding:10px 2px;border-bottom:1px solid var(--bil-line)}
 .bil-cat:last-child{border-bottom:0}
 .bil-ico{flex:0 0 auto;width:44px;height:44px;border-radius:14px;display:grid;place-items:center;font-size:21px}
@@ -62,18 +62,29 @@ main{max-width:980px;margin:0 auto}
 .bil-cat .bar2 i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,var(--bil2),var(--bil))}
 .bil-cat .vl{font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap}
 .bil-empty{color:var(--muted);font-size:14px}
-.chartBar,.themeBox{background:var(--card);border:1px solid var(--bil-line);border-radius:20px;padding:12px 14px;box-shadow:0 10px 26px rgba(76,29,149,.06)}
-#saldoChart{background:var(--card);border:1px solid var(--bil-line);border-radius:20px;padding:10px;box-shadow:0 10px 26px rgba(76,29,149,.06)}
+.chartBar,.themeBox{background:var(--card);border:1px solid var(--bil-line);border-radius:20px;padding:12px 14px;box-shadow:0 10px 26px rgba(15,118,110,.06)}
+#saldoChart{background:var(--card);border:1px solid var(--bil-line);border-radius:20px;padding:10px;box-shadow:0 10px 26px rgba(15,118,110,.06)}
 input,button,select{border-radius:14px}
-.addForm button[type=submit]{background:linear-gradient(135deg,var(--bil),#9333ea);color:#fff;border:0;font-weight:700;box-shadow:0 8px 18px rgba(124,58,237,.25)}
-.tableWrap{border:1px solid var(--bil-line);border-radius:20px;box-shadow:0 12px 32px rgba(76,29,149,.07)}
+.addForm button[type=submit]{background:linear-gradient(135deg,var(--bil),#14b8a6);color:#fff;border:0;font-weight:700;box-shadow:0 8px 18px rgba(15,118,110,.25)}
+.tableWrap{border:1px solid var(--bil-line);border-radius:20px;box-shadow:0 12px 32px rgba(15,118,110,.07)}
 thead th{background:var(--bil-soft)}
-tbody tr:nth-child(even){background:rgba(167,139,250,.06)}
+tbody tr:nth-child(even){background:rgba(45,212,191,.06)}
 td,th{font-variant-numeric:tabular-nums}
 .themeBox{border-top:4px solid var(--bil2)}
 .swatches button{border-radius:50%;width:32px;height:32px}
 #themeCustom{width:56px;height:40px;padding:2px;vertical-align:middle;cursor:pointer}
 @media (max-width:560px){.bil-rings{gap:16px}.bil-ring{width:132px;height:132px}.bil-ring .in{width:102px;height:102px}.bil-ring .amt{font-size:18px}}
+</style>
+
+<style>
+/* Professionele kleur v18 Budget: fris groen accent, rustig licht bovenop pastel.
+   Eigen kleur, zelfde familie als Finance. 🎨 Kleuren blijft persoonlijke keuze. */
+:root{--pro:#115e59;--pro2:#0f766e;--pro-soft:#ccfbf1}
+.bar{border-bottom:4px solid var(--pro2)}
+.bar h1{color:var(--pro)}
+.versionBadge{display:inline-block;margin:2px 0 10px;padding:5px 12px;border-radius:999px;background:linear-gradient(135deg,var(--pro),#14b8a6);color:#fff;font-size:13px;font-weight:800;letter-spacing:.02em;box-shadow:0 6px 16px rgba(15,118,110,.25)}
+.bil-hero{border-top:5px solid var(--pro2)}
+footer{text-align:center;padding:18px 12px 90px;color:var(--muted);font-weight:700}
 </style>
 </head>
 
@@ -82,7 +93,8 @@ td,th{font-variant-numeric:tabular-nums}
 
 
 <header class="bar">
-  <h1>💰 KGB Finance 2025 — Budget</h1>
+  <h1>💰 KGB Budget</h1>
+  <span class="versionBadge">Professionele versie · v18 · 2027-01-01</span>
 
   <nav class="tabs" aria-label="Navigatie">
     <button type="button" data-tab="dashboard" class="tab active">Dashboard</button>
@@ -99,12 +111,12 @@ td,th{font-variant-numeric:tabular-nums}
   <section id="dashboard" class="panel active">
 
     <div class="bil-hero" aria-label="Maandoverzicht">
-      <h2>Overzicht</h2>
+      <h2>Overzicht <span class="versionBadge" style="font-size:12px;vertical-align:middle">v18</span></h2>
             <div class="monthNav" style="display:flex;align-items:center;justify-content:center;gap:10px;margin:6px 0 2px">
-        <button id="monthPrev" type="button" aria-label="Vorige maand" style="width:44px;height:44px;border-radius:50%;border:1px solid var(--bil-line);background:#fff;color:#6d28d9;font-size:22px;font-weight:800;cursor:pointer">‹</button>
+        <button id="monthPrev" type="button" aria-label="Vorige maand" style="width:44px;height:44px;border-radius:50%;border:1px solid var(--bil-line);background:#fff;color:#0f766e;font-size:22px;font-weight:800;cursor:pointer">‹</button>
         <strong id="monthLabel" style="font-size:18px;text-transform:capitalize;min-width:150px">deze maand</strong>
-        <button id="monthNext" type="button" aria-label="Volgende maand" style="width:44px;height:44px;border-radius:50%;border:1px solid var(--bil-line);background:#fff;color:#6d28d9;font-size:22px;font-weight:800;cursor:pointer">›</button>
-        <button id="monthToday" type="button" style="padding:9px 13px;border-radius:999px;border:1px solid var(--bil-line);background:#fff;color:#6d28d9;font-weight:700;cursor:pointer">Vandaag</button>
+        <button id="monthNext" type="button" aria-label="Volgende maand" style="width:44px;height:44px;border-radius:50%;border:1px solid var(--bil-line);background:#fff;color:#0f766e;font-size:22px;font-weight:800;cursor:pointer">›</button>
+        <button id="monthToday" type="button" style="padding:9px 13px;border-radius:999px;border:1px solid var(--bil-line);background:#fff;color:#0f766e;font-weight:700;cursor:pointer">Vandaag</button>
       </div>
       <div class="sub" id="monthSub">Uitgegeven en verdiend deze maand</div>
       <div class="bil-rings">
@@ -130,8 +142,8 @@ td,th{font-variant-numeric:tabular-nums}
       <h3>💾 Backup</h3>
       <p id="backupStatus" style="margin:0 0 12px;font-weight:650">Backupstatus laden…</p>
       <div style="display:flex;gap:10px;flex-wrap:wrap">
-        <button id="backupDownload" type="button" style="flex:1;min-width:150px;padding:13px;border-radius:14px;border:0;background:linear-gradient(135deg,#7c3aed,#9333ea);color:#fff;font-weight:800;font-size:16px;cursor:pointer">Backup bewaren</button>
-        <button id="backupRestore" type="button" style="flex:1;min-width:150px;padding:13px;border-radius:14px;border:1px solid #ddd6fe;background:#fff;color:#4c1d95;font-weight:800;font-size:16px;cursor:pointer">Backup terugzetten</button>
+        <button id="backupDownload" type="button" style="flex:1;min-width:150px;padding:13px;border-radius:14px;border:0;background:linear-gradient(135deg,#0f766e,#14b8a6);color:#fff;font-weight:800;font-size:16px;cursor:pointer">Backup bewaren</button>
+        <button id="backupRestore" type="button" style="flex:1;min-width:150px;padding:13px;border-radius:14px;border:1px solid #99f6e4;background:#fff;color:#115e59;font-weight:800;font-size:16px;cursor:pointer">Backup terugzetten</button>
       </div>
       <input id="backupFile" type="file" accept="application/json,.json" hidden>
       <p style="color:var(--muted);font-size:13px;margin:10px 0 0">Het backupbestand bevat al je gegevens van deze app. Bewaar het op een veilige plek, bijvoorbeeld in je bestanden of Drive. Terugzetten vraagt eerst of je wil samenvoegen of alles vervangen.</p>
@@ -201,7 +213,7 @@ td,th{font-variant-numeric:tabular-nums}
 
   <div id="swatches" class="swatches"></div>
   <label>Eigen kleur voor het gekozen onderdeel:
-    <input id="themeCustom" type="color" value="#7c3aed">
+    <input id="themeCustom" type="color" value="#0f766e">
   </label>
   <p class="muted">Tik een pastelbolletje of kies een eigen kleur, en tik daarna op Opslaan. Je keuze blijft op dit toestel bewaard.</p>
 
@@ -219,7 +231,7 @@ td,th{font-variant-numeric:tabular-nums}
 
 </main>
 
-<footer><small>© KGB Budget · versie 2027-01-01 · v17</small></footer>
+<footer><small>© KGB Budget · Professionele versie v18 · 2027-01-01</small></footer>
 
 <!-- Tabs: ALWAYS work, even if app.js?v=1766169624 is broken -->
 <script>

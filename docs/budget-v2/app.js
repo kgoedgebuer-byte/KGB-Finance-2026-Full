@@ -211,7 +211,7 @@
   function modalBtn(label, primary, fn) {
     var b = document.createElement("button"); b.type = "button"; b.textContent = label;
     b.style.cssText = "display:block;width:100%;margin:8px 0;padding:13px;border-radius:14px;font:800 16px system-ui,sans-serif;cursor:pointer;" +
-      (primary ? "background:linear-gradient(135deg,#7c3aed,#9333ea);color:#fff;border:0" : "background:#fff;color:#4c1d95;border:1px solid #ddd6fe");
+      (primary ? "background:linear-gradient(135deg,#0f766e,#14b8a6);color:#fff;border:0" : "background:#fff;color:#115e59;border:1px solid #99f6e4");
     b.addEventListener("click", fn);
     return b;
   }
@@ -293,7 +293,7 @@
     var amt = document.createElement("input");
     amt.type = "text"; amt.inputMode = "decimal"; amt.autocomplete = "off";
     amt.placeholder = "Bedrag, bv. 12,50"; amt.setAttribute("aria-label", "Bedrag");
-    amt.style.cssText = "width:100%;box-sizing:border-box;font-size:28px;font-weight:800;text-align:center;padding:14px;border:2px solid #ddd6fe;border-radius:16px;margin:4px 0 12px";
+    amt.style.cssText = "width:100%;box-sizing:border-box;font-size:28px;font-weight:800;text-align:center;padding:14px;border:2px solid #99f6e4;border-radius:16px;margin:4px 0 12px";
     box.appendChild(amt);
     var toggle = document.createElement("div");
     toggle.style.cssText = "display:flex;gap:8px;margin-bottom:12px";
@@ -302,8 +302,8 @@
     btnExp.style.flex = "1"; btnInc.style.flex = "1";
     toggle.appendChild(btnExp); toggle.appendChild(btnInc); box.appendChild(toggle);
     function paintToggle() {
-      btnExp.style.background = type === "expense" ? "linear-gradient(135deg,#7c3aed,#9333ea)" : "#fff";
-      btnExp.style.color = type === "expense" ? "#fff" : "#4c1d95";
+      btnExp.style.background = type === "expense" ? "linear-gradient(135deg,#0f766e,#14b8a6)" : "#fff";
+      btnExp.style.color = type === "expense" ? "#fff" : "#115e59";
       btnInc.style.background = type === "income" ? "linear-gradient(135deg,#16a34a,#22c55e)" : "#fff";
       btnInc.style.color = type === "income" ? "#fff" : "#166534";
     }
@@ -321,23 +321,23 @@
       CATS.forEach(function (c) { if (c[1] === name) icon = c[0]; });
       var chip = document.createElement("button");
       chip.type = "button"; chip.textContent = icon + " " + name;
-      chip.style.cssText = "padding:10px 14px;border-radius:999px;border:1px solid #ddd6fe;background:#f5f3ff;color:#4c1d95;font:700 15px system-ui,sans-serif;cursor:pointer";
+      chip.style.cssText = "padding:10px 14px;border-radius:999px;border:1px solid #99f6e4;background:#f5f3ff;color:#115e59;font:700 15px system-ui,sans-serif;cursor:pointer";
       chip.addEventListener("click", function () {
         chosenCat = name; ownCat.value = "";
-        chipBtns.forEach(function (b) { b.style.background = "#f5f3ff"; b.style.color = "#4c1d95"; });
-        chip.style.background = "#7c3aed"; chip.style.color = "#fff";
+        chipBtns.forEach(function (b) { b.style.background = "#f5f3ff"; b.style.color = "#115e59"; });
+        chip.style.background = "#0f766e"; chip.style.color = "#fff";
       });
       chipBtns.push(chip); chips.appendChild(chip);
     });
     box.appendChild(chips);
     var ownCat = document.createElement("input");
     ownCat.type = "text"; ownCat.placeholder = "Of eigen categorie…"; ownCat.setAttribute("aria-label", "Eigen categorie");
-    ownCat.style.cssText = "width:100%;box-sizing:border-box;padding:12px;border:1px solid #ddd6fe;border-radius:14px;margin-bottom:10px;font-size:16px";
+    ownCat.style.cssText = "width:100%;box-sizing:border-box;padding:12px;border:1px solid #99f6e4;border-radius:14px;margin-bottom:10px;font-size:16px";
     ownCat.addEventListener("input", function () { if (ownCat.value.trim()) chosenCat = ""; });
     box.appendChild(ownCat);
     var date = document.createElement("input");
     date.type = "date"; date.value = today(); date.setAttribute("aria-label", "Datum");
-    date.style.cssText = "width:100%;box-sizing:border-box;padding:12px;border:1px solid #ddd6fe;border-radius:14px;margin-bottom:10px;font-size:16px";
+    date.style.cssText = "width:100%;box-sizing:border-box;padding:12px;border:1px solid #99f6e4;border-radius:14px;margin-bottom:10px;font-size:16px";
     box.appendChild(date);
     var desc = document.createElement("input");
     desc.type = "text"; desc.placeholder = "Omschrijving (mag leeg)"; desc.setAttribute("aria-label", "Omschrijving");
@@ -475,7 +475,7 @@
       var fab = document.createElement("button");
       fab.id = "quickAddFab"; fab.type = "button"; fab.textContent = "+";
       fab.setAttribute("aria-label", "Snel uitgave of inkomen toevoegen");
-      fab.style.cssText = "position:fixed;right:18px;bottom:calc(18px + env(safe-area-inset-bottom));z-index:2147483644;width:64px;height:64px;border-radius:50%;border:0;background:linear-gradient(135deg,#7c3aed,#9333ea);color:#fff;font-size:36px;font-weight:800;line-height:1;box-shadow:0 12px 30px rgba(124,58,237,.45);cursor:pointer";
+      fab.style.cssText = "position:fixed;right:18px;bottom:calc(18px + env(safe-area-inset-bottom));z-index:2147483644;width:64px;height:64px;border-radius:50%;border:0;background:linear-gradient(135deg,#0f766e,#14b8a6);color:#fff;font-size:36px;font-weight:800;line-height:1;box-shadow:0 12px 30px rgba(15,118,110,.45);cursor:pointer";
       fab.addEventListener("click", openQuickAdd);
       document.body.appendChild(fab);
     }
