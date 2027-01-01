@@ -1,383 +1,511 @@
-const KGB_DISABLE_THEME_BADGE = true;
-const KEY="kgb_finance_budget_only_v1";
-const THEME="kgb_finance_theme_v1";
-const PREF="kgb_finance_pref_v1";
-const pastel=["#A0C4FF","#BDB2FF","#FFC6FF","#9BF6FF","#FDFFB6","#CAFFBF","#FFADAD","#FFD6A5","#E4C1F9","#CDEAC0","#B9FBC0","#FFD5C2","#F7DAD9","#E2ECE9","#E6CBA8","#E4C6A1","#E8AEB7","#A0CED9","#E8D7FF","#A3D5D3","#D9E8E3","#FFF3B0","#FFCFD2","#F1E3FF","#C8E7FF","#E3F8FF","#FFEEE8","#FFE3E3","#E5FFFB","#F6E6FF","#F9D8D6","#D7F9F1","#F8E8C6","#FBE7E1","#E0F7FA","#E8F5E9","#FFEBEE","#FFFDE7","#EDE7F6","#E3F2FD","#FCE4EC","#F3E5F5","#FFECB3","#D1C4E9","#BBDEFB","#C8E6C9","#F0F4C3","#DCEDC8"];
-const $=(s,c=document)=>c.querySelector(s); const $$=(s,c=document)=>Array.from(c.querySelectorAll(s));
-let state=load(); let chart; let chartType=(JSON.parse(localStorage.getItem(PREF)||"{}").chartType)||"line";
-
-function load(){try{return JSON.parse(localStorage.getItem(KEY)||"{}")}catch(_){return {}}}
-function save(){localStorage.setItem(KEY,JSON.stringify(state)); refresh()}
-function ensure(){ state.budget??=[] }
-function fmt(n){return (n??0).toLocaleString('nl-BE',{minimumFractionDigits:2,maximumFractionDigits:2})}
-function num(x){if(x===undefined||x===null||x==="")return 0; const s=(x+"").replace(",","."); const n=+s; return isNaN(n)?0:n}
-function today(){return new Date().toISOString().slice(0,10)}
-function setPref(obj){localStorage.setItem(PREF,JSON.stringify({...(JSON.parse(localStorage.getItem(PREF)||"{}")),...obj}))}
-
-function totals(){
-  ensure(); let inc=0, exp=0;
-  state.budget.forEach(r=>{inc+=num(r.income); exp+=num(r.expense)});
-  return {income:inc, expense:exp, saldo:inc-exp}
-}
-
-function renderDashboard(){
-  const {income, expense, saldo}=totals()
-  $("#totIncome").textContent=fmt(income)
-  $("#totExpense").textContent=fmt(expense)
-  $("#totSaldo").textContent=fmt(saldo)
-
-  const ctx=$("#saldoChart").getContext("2d"); if(chart) chart.destroy()
-  if(chartType==="pie"){
-    chart=new Chart(ctx,{type:"pie",data:{labels:["Inkomen","Uitgave"],datasets:[{data:[income,expense]}]},options:{plugins:{legend:{position:"bottom"}}}})
-  }else{
-    const labels=[], data=[]; let run=0;
-    state.budget.slice().sort((a,b)=> (a.date||"") < (b.date||"") ? -1:1 ).forEach(r=>{ run+=num(r.income)-num(r.expense); labels.push(r.date||""); data.push(+run.toFixed(2)); })
-    chart=new Chart(ctx,{type:(chartType==="bar"?"bar":"line"),data:{labels,datasets:[{label:"Saldo",data,tension:.25}]},options:{plugins:{legend:{display:false}},scales:{y:{beginAtZero:true}}}})
+/* KGB Budget — v17 (2027-01-01)
+ * Top 3: backup als bestand, echt maandoverzicht (cirkels/categorieen/
+ * grafiek volgen gekozen maand + vergelijking vorige maand), snel
+ * invoeren met grote + knop en verwijderen met Ongedaan maken.
+ * Gegevens blijven in dezelfde sleutel: kgb_finance_budget_only_v1.
+ * Thema/pref-sleutels ongewijzigd. Alles lokaal, niets geupload.
+ */
+(function () {
+  "use strict";
+  var KEY = "kgb_finance_budget_only_v1";
+  var THEME_KEY = "kgb_finance_theme_v1";
+  var PREF_KEY = "kgb_finance_pref_v1";
+  var BACKUP_KEY = "kgb_budget_last_backup_v1";
+  var pastel = ["#A0C4FF","#BDB2FF","#FFC6FF","#9BF6FF","#FDFFB6","#CAFFBF","#FFADAD","#FFD6A5","#E4C1F9","#CDEAC0","#B9FBC0","#FFD5C2","#F7DAD9","#E2ECE9","#E6CBA8","#E4C6A1","#E8AEB7","#A0CED9","#E8D7FF","#A3D5D3","#D9E8E3","#FFF3B0","#FFCFD2","#F1E3FF","#C8E7FF","#E3F8FF","#FFEEE8","#FFE3E3","#E5FFFB","#F6E6FF","#F9D8D6","#D7F9F1","#F8E8C6","#FBE7E1","#E0F7FA","#E8F5E9","#FFEBEE","#FFFDE7","#EDE7F6","#E3F2FD","#FCE4EC","#F3E5F5","#FFECB3","#D1C4E9","#BBDEFB","#C8E6C9","#F0F4C3","#DCEDC8"];
+  function $(s, c) { return (c || document).querySelector(s); }
+  function $$(s, c) { return Array.from((c || document).querySelectorAll(s)); }
+  function esc(v) {
+    return String(v === undefined || v === null ? "" : v)
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
   }
-}
-
-function tr(...cells){const tr=document.createElement("tr"); tr.innerHTML=cells.join(""); return tr}
-function actionBtns(i){return `<td class="actions"><button data-a="up" data-i="${i}">⬆️</button><button data-a="down" data-i="${i}">⬇️</button><button data-a="del" data-i="${i}">🗑️</button></td>`}
-
-function renderBudget(){
-  const tb=$("#tblBudget tbody"); tb.innerHTML="";
-  let running=0;
-  state.budget.forEach((r,i)=>{ running+=num(r.income)-num(r.expense);
-    tb.appendChild(tr(
-      `<td><input type="date" value="${r.date||""}" data-k="date" data-i="${i}"></td>`,
-      `<td><input type="text"  value="${r.cat||""}"  data-k="cat"  data-i="${i}"></td>`,
-      `<td><input type="text"  value="${r.desc||""}" data-k="desc" data-i="${i}"></td>`,
-      `<td><input type="number" step="0.01" value="${r.income??""}" data-k="income" data-i="${i}"></td>`,
-      `<td><input type="number" step="0.01" value="${r.expense??""}" data-k="expense" data-i="${i}"></td>`,
-      `<td>${fmt(running)}</td>`,
-      actionBtns(i)
-    ))
-  })
-}
-
-function refresh(){ renderDashboard(); renderBudget(); }
-
-$("#b_date").value=today();
-$("#addBudget")?.addEventListener("submit",e=>{
-  e.preventDefault();
-  state.budget.push({date:$("#b_date").value,cat:$("#b_cat").value.trim(),desc:$("#b_desc").value.trim(),income:num($("#b_inc").value),expense:num($("#b_exp").value)});
-  e.target.reset(); $("#b_date").value=today(); save();
-})
-
-function genericEdit(e){
-  const t=e.target; if(t.tagName!=="INPUT") return;
-  const i=+t.dataset.i, k=t.dataset.k; if(!Number.isInteger(i)||!k) return;
-  const isNum=["income","expense"].includes(k);
-  state.budget[i][k]=isNum?num(t.value):t.value; save();
-}
-$("#tblBudget")?.addEventListener("input",genericEdit)
-
-function genericAction(e){
-  const b=e.target.closest("button"); if(!b) return;
-  const i=+b.dataset.i, a=b.dataset.a;
-  if(a==="del"){ state.budget.splice(i,1); save(); }
-  if(a==="up" && i>0){ [state.budget[i-1],state.budget[i]]=[state.budget[i],state.budget[i-1]]; save(); }
-  if(a==="down" && i<state.budget.length-1){ [state.budget[i+1],state.budget[i]]=[state.budget[i],state.budget[i+1]]; save(); }
-}
-$("#tblBudget")?.addEventListener("click",genericAction)
-
-$$('input[name="ctype"]').forEach(r=>{
-  if(r.value===chartType) r.checked=true
-  r.addEventListener("change",()=>{ chartType=r.value; setPref({chartType}); renderDashboard() })
-})
-
-$("#btnExport")?.addEventListener("click",()=>{
-  const blob=new Blob([JSON.stringify(state,null,2)],{type:'application/json'})
-  const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='kgb_budget.json'; a.click(); URL.revokeObjectURL(a.href)
-})
-$("#fileImport")?.addEventListener("change",async (e)=>{
-  const f=e.target.files[0]; if(!f) return;
-  try{ const data=JSON.parse(await f.text()); if(data && typeof data==="object"){ state=data; save(); alert("Geïmporteerd."); } }
-  catch{ alert("Ongeldig JSON."); }
-  e.target.value="";
-})
-$("#btnReset")?.addEventListener("click",()=>{ if(confirm("Alles wissen?")){ state={budget:[]}; save(); }})
-
-$("#btnClear")?.addEventListener("click",()=>{ renderDashboard() })
-$("#btnDemo")?.addEventListener("click",()=>{
-  if(!confirm("Demo-data toevoegen?")) return;
-  state.budget=[
-    {date:today(),cat:"Loon",desc:"",income:1000,expense:0},
-    {date:today(),cat:"Huur",desc:"",income:0,expense:250},
-    {date:today(),cat:"Boodschappen",desc:"",income:0,expense:120}
-  ];
-  save();
-})
-
-/* Thema */
-function colToRgb(hex){hex=hex.replace('#',''); if(hex.length===3) hex=hex.split('').map(x=>x+x).join(''); const n=parseInt(hex,16); return {r:(n>>16)&255,g:(n>>8)&255,b:n&255}}
-function adjust(hex,f){const {r,g,b}=colToRgb(hex); const adj=(v)=>Math.max(0,Math.min(255, Math.round(v*(f/100)))); const rr=adj(r),gg=adj(g),bb=adj(b); return `rgb(${rr}, ${gg}, ${bb})`}
-function applyTheme(t){ document.documentElement.style.setProperty('--bg',adjust(t.bg,t.intensity)); document.documentElement.style.setProperty('--card',adjust(t.card,t.intensity)); document.documentElement.style.setProperty('--acc',adjust(t.acc,t.intensity)); document.documentElement.style.setProperty('--txt',t.txt); document.documentElement.style.setProperty('--grid',adjust(t.grid,t.gridIntensity)); }
-const defaultTheme={bg:"#f5f7ff",card:"#ffffff",acc:"#7c9cf5",txt:"#0f172a",grid:"#e2e8f0",intensity:100,gridIntensity:100}
-let theme=JSON.parse(localStorage.getItem(THEME)||"null")||defaultTheme; applyTheme(theme)
-function buildSwatches(){ const box=$("#swatches"); box.innerHTML=""; pastel.forEach(c=>{ const b=document.createElement("button"); b.style.background=c; b.title=c; b.addEventListener("click",()=>{ const t=$("#themeTarget").value; theme[t==="bg"?"bg":t==="card"?"card":t==="acc"?"acc":t==="grid"?"grid":"txt"]=c; applyTheme(theme)}); box.appendChild(b); }); $("#intensity").value=theme.intensity; $("#gridIntensity").value=theme.gridIntensity}
-$("#intensity")?.addEventListener("input",e=>{ theme.intensity=+e.target.value; applyTheme(theme) })
-$("#gridIntensity")?.addEventListener("input",e=>{ theme.gridIntensity=+e.target.value; applyTheme(theme) })
-$("#themeReset")?.addEventListener("click",()=>{ theme={...defaultTheme}; applyTheme(theme); buildSwatches() })
-$("#themeSave")?.addEventListener("click",()=>{ localStorage.setItem(THEME,JSON.stringify(theme)); alert("Thema opgeslagen.") })
-buildSwatches()
-
-/* Tabs */
-$$(".tab").forEach(b=>b.addEventListener("click",()=>{
-  $$(".tab").forEach(x=>x.classList.remove("active")); b.classList.add("active");
-  $$(".panel").forEach(p=>p.classList.remove("active")); $("#"+b.dataset.tab).classList.add("active");
-}))
-
-ensure(); refresh();
-
-try{buildSwatches();}catch(_){ }
-
-
-/* KGB_THEME_ENGINE v1 */
-(() => {
-  const THEME_KEY = "kgb_finance_theme_v1";
-  const pastel = ["#A0C4FF","#BDB2FF","#FFC6FF","#9BF6FF","#FDFFB6","#CAFFBF","#FFADAD","#FFD6A5","#E4C1F9","#CDEAC0","#B9FBC0","#FFD5C2","#F7DAD9","#E2ECE9","#E6CBA8","#E4C6A1","#E8AEB7","#A0CED9","#E8D7FF","#A3D5D3","#D9E8E3","#FFF3B0","#FFCFD2","#F1E3FF","#C8E7FF","#E3F8FF","#FFEEE8","#FFE3E3","#E5FFFB","#F6E6FF","#F9D8D6","#D7F9F1","#F8E8C6","#FBE7E1","#E0F7FA","#E8F5E9","#FFEBEE","#FFFDE7","#EDE7F6","#E3F2FD","#FCE4EC","#F3E5F5","#FFECB3","#D1C4E9","#BBDEFB","#C8E6C9","#F0F4C3","#DCEDC8"];
-  const def = {bg:"#f5f7ff",card:"#ffffff",acc:"#7c9cf5",txt:"#0f172a",grid:"#e2e8f0",intensity:100,gridIntensity:100};
-  const $ = (s, c=document) => c.querySelector(s);
-
-  function colToRgb(hex){
-    hex=(hex||"").replace('#','');
-    if(hex.length===3) hex=hex.split('').map(x=>x+x).join('');
-    const n=parseInt(hex,16);
-    return {r:(n>>16)&255,g:(n>>8)&255,b:n&255};
-  }
-  function adjust(hex,f){
-    const {r,g,b}=colToRgb(hex);
-    const adj=(v)=>Math.max(0,Math.min(255, Math.round(v*(f/100))));
-    return `rgb(${adj(r)}, ${adj(g)}, ${adj(b)})`;
-  }
-
-  function load(){
-    try { return JSON.parse(localStorage.getItem(THEME_KEY)||"null") || {...def}; }
-    catch { return {...def}; }
-  }
-  function save(t){ localStorage.setItem(THEME_KEY, JSON.stringify(t)); }
-
-  function apply(t){
-    const root = document.documentElement;
-    root.style.setProperty('--bg',   adjust(t.bg,   t.intensity||100));
-    root.style.setProperty('--card', adjust(t.card, t.intensity||100));
-    root.style.setProperty('--acc',  adjust(t.acc,  t.intensity||100));
-    root.style.setProperty('--grid', adjust(t.grid, t.gridIntensity||100));
-    root.style.setProperty('--txt',  t.txt || "#0f172a");
-  }
-
-  function ensureSwatchesUI(){
-    // probeer de bestaande theme UI te gebruiken
-    const themeTitle = Array.from(document.querySelectorAll("h1,h2,h3")).find(x => (x.textContent||"").trim().toLowerCase()==="thema");
-    const themeArea = themeTitle ? (themeTitle.closest("section,.card,.panel,main") || themeTitle.parentElement) : document.body;
-
-    let box = $("#swatches");
-    if (!box){
-      box = document.createElement("div");
-      box.id = "swatches";
-      box.className = "swatches";
-      themeArea.appendChild(box);
+  // Belgisch parsen: 1.234,56 / 12,50 / 12.50
+  function num(x) {
+    if (x === undefined || x === null || x === "") return 0;
+    if (typeof x === "number") return Number.isFinite(x) ? x : 0;
+    var s = String(x).trim().replace(/[^0-9,.\-]/g, "");
+    if (!s || s === "-" || s === "." || s === ",") return 0;
+    var lastDot = s.lastIndexOf("."), lastComma = s.lastIndexOf(",");
+    if (lastDot !== -1 && lastComma !== -1) {
+      if (lastComma > lastDot) s = s.replace(/\./g, "").replace(/,/g, ".");
+      else s = s.replace(/,/g, "");
+    } else if (lastComma !== -1) s = s.replace(/,/g, ".");
+    else if (lastDot !== -1) {
+      var parts = s.split(".");
+      var isThousands = parts.length > 1 && parts.slice(1).every(function (p) { return p.length === 3; })
+        && parts[0].replace("-", "").length <= 3 && parts[0] !== "" && parts[0] !== "-";
+      if (isThousands) s = parts.join("");
     }
+    var n = Number(s);
+    return Number.isFinite(n) ? n : 0;
+  }
+  function round2(n) { var r = Math.round((Math.abs(n) + Number.EPSILON) * 100) / 100; return n < 0 ? -r : r; }
+  function fmt(n) { return num(n).toLocaleString("nl-BE", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+  function today() {
+    var d = new Date();
+    return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+  }
+  function safeParse(s) { try { return s ? JSON.parse(s) : null; } catch (e) { return null; } }
 
-    // target select: bestaande #themeTarget of de 2e "Onderdeel" dropdown (onder thema)
-    let target = $("#themeTarget");
-    if (!target){
-      const sels = Array.from(themeArea.querySelectorAll("select"));
-      target = sels.find(s => (s.previousElementSibling?.textContent||"").toLowerCase().includes("onderdeel")) || sels[0];
-      if (target) target.id = "themeTarget";
-    }
-
-    // sliders: neem 2 range inputs uit thema area
-    const ranges = Array.from(themeArea.querySelectorAll('input[type="range"]'));
-    if (ranges[0] && !$("#intensity")) ranges[0].id = "intensity";
-    if (ranges[1] && !$("#gridIntensity")) ranges[1].id = "gridIntensity";
-
-    // knoppen reset/opslaan (boven thema)
-    const btns = Array.from(themeArea.querySelectorAll("button"));
-    const resetBtn = btns.find(b => (b.textContent||"").trim().toLowerCase()==="reset");
-    const saveBtn  = btns.find(b => (b.textContent||"").trim().toLowerCase()==="opslaan");
-    if (resetBtn && !$("#themeReset")) resetBtn.id = "themeReset";
-    if (saveBtn  && !$("#themeSave"))  saveBtn.id  = "themeSave";
-
-    return {box, target};
+  var state = safeParse(localStorage.getItem(KEY)) || {};
+  var chart = null;
+  var chartType = (safeParse(localStorage.getItem(PREF_KEY)) || {}).chartType || "line";
+  function ensure() { if (!Array.isArray(state.budget)) state.budget = []; }
+  function persist() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* vol */ } }
+  function setPref(obj) {
+    var cur = safeParse(localStorage.getItem(PREF_KEY)) || {};
+    try { localStorage.setItem(PREF_KEY, JSON.stringify(Object.assign(cur, obj))); } catch (e) { /* negeren */ }
   }
 
-  function initTheme(){
-    const t = load();
-    apply(t);
+  /* ---- gekozen maand ---- */
+  var MONTH_NAMES = ["januari","februari","maart","april","mei","juni","juli","augustus","september","oktober","november","december"];
+  function monthKeyOf(d) { return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0"); }
+  var selectedMonth = monthKeyOf(new Date());
+  function shiftMonth(key, delta) {
+    return monthKeyOf(new Date(+key.slice(0, 4), +key.slice(5, 7) - 1 + delta, 1));
+  }
+  function monthLabel(key) { return MONTH_NAMES[+key.slice(5, 7) - 1] + " " + key.slice(0, 4); }
+  function inMonth(r, key) { return String(r.date || "").slice(0, 7) === key; }
+  function monthTotals(key) {
+    ensure(); var inc = 0, exp = 0;
+    state.budget.forEach(function (r) { if (inMonth(r, key)) { inc += num(r.income); exp += num(r.expense); } });
+    return { income: round2(inc), expense: round2(exp), saldo: round2(inc - exp) };
+  }
 
-    const {box, target} = ensureSwatchesUI();
-    if (!box || !target) return;
-
-    // build swatches (eenmalig)
-    if (box.children.length === 0){
-      pastel.forEach(c => {
-        const b = document.createElement("button");
-        b.type = "button";
-        b.className = "swatch";
-        b.style.background = c;
-        b.title = c;
-        b.addEventListener("click", () => {
-          const part = (target.value || "bg");
-          if (part === "bg") t.bg = c;
-          else if (part === "card") t.card = c;
-          else if (part === "acc") t.acc = c;
-          else if (part === "grid") t.grid = c;
-          else t.txt = c;
-          apply(t);
+  function renderDashboard() {
+    var t = monthTotals(selectedMonth);
+    var ti = $("#totIncome"), te = $("#totExpense"), ts = $("#totSaldo");
+    if (ti) ti.textContent = fmt(t.income);
+    if (te) te.textContent = fmt(t.expense);
+    if (ts) ts.textContent = fmt(t.saldo);
+    var lab = $("#monthLabel"); if (lab) lab.textContent = monthLabel(selectedMonth);
+    var sub = $("#monthSub"); if (sub) sub.textContent = "Uitgegeven en verdiend in " + monthLabel(selectedMonth);
+    var cmp = $("#monthCompare");
+    if (cmp) {
+      var prev = monthTotals(shiftMonth(selectedMonth, -1));
+      var dExp = round2(t.expense - prev.expense), dSaldo = round2(t.saldo - prev.saldo);
+      function diff(v, invert) {
+        if (!v) return "evenveel";
+        var good = invert ? v < 0 : v > 0;
+        return (v > 0 ? "+" : "−") + "€ " + fmt(Math.abs(v)) + (good ? " 👍" : "");
+      }
+      cmp.textContent = "Vorige maand (" + monthLabel(shiftMonth(selectedMonth, -1)) + "): uitgegeven € " + fmt(prev.expense) +
+        " (" + diff(dExp, true) + "), saldo € " + fmt(prev.saldo) + " (" + diff(dSaldo, false) + ")";
+    }
+    var canvas = $("#saldoChart");
+    if (!canvas || !window.Chart) return;
+    if (chart) chart.destroy();
+    var ctx = canvas.getContext("2d");
+    if (chartType === "pie") {
+      chart = new window.Chart(ctx, {
+        type: "pie",
+        data: { labels: ["Inkomen", "Uitgave"], datasets: [{ data: [t.income, t.expense] }] },
+        options: { plugins: { legend: { position: "bottom" } } }
+      });
+    } else {
+      var labels = [], data = [], run = 0;
+      state.budget.filter(function (r) { return inMonth(r, selectedMonth); }).slice()
+        .sort(function (a, b) { return String(a.date || "") < String(b.date || "") ? -1 : 1; })
+        .forEach(function (r) {
+          run = round2(run + num(r.income) - num(r.expense));
+          labels.push(r.date || ""); data.push(run);
         });
-        box.appendChild(b);
+      chart = new window.Chart(ctx, {
+        type: chartType === "bar" ? "bar" : "line",
+        data: { labels: labels, datasets: [{ label: "Saldo", data: data, tension: 0.25 }] },
+        options: { plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true } } }
       });
     }
+  }
 
-    const intensity = $("#intensity");
-    const gridIntensity = $("#gridIntensity");
-    const btnReset = $("#themeReset");
-    const btnSave = $("#themeSave");
+  function actionBtns(i) {
+    return '<td class="actions">' +
+      '<button type="button" data-a="up" data-i="' + i + '" title="Omhoog">⬆️</button>' +
+      '<button type="button" data-a="down" data-i="' + i + '" title="Omlaag">⬇️</button>' +
+      '<button type="button" data-a="del" data-i="' + i + '" title="Verwijderen">🗑️</button></td>';
+  }
+  function renderBudget() {
+    var tb = $("#tblBudget tbody"); if (!tb) return;
+    var running = 0;
+    tb.innerHTML = state.budget.map(function (r, i) {
+      running = round2(running + num(r.income) - num(r.expense));
+      return "<tr>" +
+        '<td><input type="date" value="' + esc(r.date || "") + '" data-k="date" data-i="' + i + '"></td>' +
+        '<td><input type="text" value="' + esc(r.cat || "") + '" data-k="cat" data-i="' + i + '"></td>' +
+        '<td><input type="text" value="' + esc(r.desc || "") + '" data-k="desc" data-i="' + i + '"></td>' +
+        '<td><input type="text" inputmode="decimal" autocomplete="off" value="' + esc(r.income === undefined ? "" : r.income) + '" data-k="income" data-i="' + i + '"></td>' +
+        '<td><input type="text" inputmode="decimal" autocomplete="off" value="' + esc(r.expense === undefined ? "" : r.expense) + '" data-k="expense" data-i="' + i + '"></td>' +
+        "<td>" + fmt(running) + "</td>" + actionBtns(i) + "</tr>";
+    }).join("");
+  }
+  function refresh() { ensure(); renderDashboard(); renderBudget(); }
+  function saveAndRefresh() { persist(); refresh(); }
 
-    if (intensity){
-      intensity.value = t.intensity ?? 100;
-      const onI = (e)=>{ t.intensity = +e.target.value; apply(t); };
-      intensity.addEventListener("input", onI);
-      intensity.addEventListener("change", onI);
+  /* ---- toast / ongedaan maken ---- */
+  function toast(msg, actionLabel, actionFn) {
+    var old = document.getElementById("kgb-toast"); if (old) old.remove();
+    var bar = document.createElement("div");
+    bar.id = "kgb-toast"; bar.setAttribute("role", "status");
+    bar.style.cssText = "position:fixed;left:12px;right:12px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:2147483646;display:flex;align-items:center;gap:12px;justify-content:space-between;background:#263238;color:#fff;padding:12px 14px;border-radius:14px;box-shadow:0 6px 24px rgba(0,0,0,.35);font:600 15px system-ui,sans-serif";
+    var txt = document.createElement("span"); txt.textContent = msg; bar.appendChild(txt);
+    if (actionLabel && actionFn) {
+      var btn = document.createElement("button"); btn.type = "button"; btn.textContent = actionLabel;
+      btn.style.cssText = "flex:0 0 auto;background:#a78bfa;color:#1e1b4b;border:0;border-radius:10px;padding:9px 14px;font:800 15px system-ui,sans-serif;cursor:pointer";
+      btn.addEventListener("click", function () { bar.remove(); actionFn(); });
+      bar.appendChild(btn);
     }
-    if (gridIntensity){
-      gridIntensity.value = t.gridIntensity ?? 100;
-      const onG = (e)=>{ t.gridIntensity = +e.target.value; apply(t); };
-      gridIntensity.addEventListener("input", onG);
-      gridIntensity.addEventListener("change", onG);
+    document.body.appendChild(bar);
+    setTimeout(function () { if (bar.parentNode) bar.remove(); }, 9000);
+  }
+
+  /* ---- backup ---- */
+  function exportData() {
+    ensure();
+    return {
+      app: "KGB Budget", kind: "kgb-budget-backup", version: 17,
+      exportedAt: new Date().toISOString(),
+      data: JSON.parse(JSON.stringify(state)),
+      theme: safeParse(localStorage.getItem(THEME_KEY)),
+      pref: safeParse(localStorage.getItem(PREF_KEY))
+    };
+  }
+  function downloadBackup() {
+    var blob = new Blob([JSON.stringify(exportData(), null, 2)], { type: "application/json" });
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "kgb-budget-backup-" + today() + ".json";
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
+    try { localStorage.setItem(BACKUP_KEY, new Date().toISOString()); } catch (e) { /* negeren */ }
+    syncBackupUI();
+    toast("Backup bewaard 💾 Bewaar het bestand op een veilige plek.");
+  }
+  function normalizeImported(raw) {
+    if (!raw || typeof raw !== "object") return null;
+    var d = (raw.data && typeof raw.data === "object") ? raw.data : raw;
+    if (!Array.isArray(d.budget)) return null;
+    return { budget: d.budget.filter(function (r) { return r && typeof r === "object"; }) };
+  }
+  function importData(raw, mode) {
+    var incoming = normalizeImported(raw);
+    if (!incoming) throw new Error("Geen herkenbare KGB Budget-gegevens in dit bestand.");
+    ensure();
+    var added = 0;
+    if (mode === "replace") {
+      state = incoming; added = incoming.budget.length;
+    } else {
+      var seen = {};
+      state.budget.forEach(function (r) { seen[JSON.stringify(r)] = true; });
+      incoming.budget.forEach(function (r) {
+        var k = JSON.stringify(r);
+        if (!seen[k]) { state.budget.push(r); seen[k] = true; added++; }
+      });
     }
-    if (btnReset){
-      btnReset.addEventListener("click", () => { Object.assign(t, def); apply(t); });
+    if (raw && raw.theme && typeof raw.theme === "object") {
+      try { localStorage.setItem(THEME_KEY, JSON.stringify(raw.theme)); } catch (e) { /* negeren */ }
+      theme = Object.assign({}, defaultTheme, raw.theme); applyTheme(theme); buildSwatches();
     }
-    if (btnSave){
-      btnSave.addEventListener("click", () => { save(t); alert("Thema opgeslagen."); });
+    saveAndRefresh();
+    return added;
+  }
+  function modalBtn(label, primary, fn) {
+    var b = document.createElement("button"); b.type = "button"; b.textContent = label;
+    b.style.cssText = "display:block;width:100%;margin:8px 0;padding:13px;border-radius:14px;font:800 16px system-ui,sans-serif;cursor:pointer;" +
+      (primary ? "background:linear-gradient(135deg,#7c3aed,#9333ea);color:#fff;border:0" : "background:#fff;color:#4c1d95;border:1px solid #ddd6fe");
+    b.addEventListener("click", fn);
+    return b;
+  }
+  function buildModal(title, text) {
+    var wrap = document.createElement("div");
+    wrap.style.cssText = "position:fixed;inset:0;z-index:2147483645;background:rgba(30,27,75,.45);display:flex;align-items:flex-end;justify-content:center;padding:12px";
+    var box = document.createElement("div");
+    box.style.cssText = "background:#fff;color:#1e1b4b;border-radius:22px;padding:18px;width:100%;max-width:520px;max-height:92vh;overflow:auto;font:400 15px system-ui,sans-serif;box-shadow:0 18px 50px rgba(0,0,0,.3)";
+    var h = document.createElement("h3"); h.textContent = title; h.style.cssText = "margin:0 0 8px;font-size:19px";
+    box.appendChild(h);
+    if (text) {
+      var p = document.createElement("p"); p.textContent = text;
+      p.style.cssText = "white-space:pre-line;margin:0 0 10px;line-height:1.45";
+      box.appendChild(p);
+    }
+    wrap.appendChild(box);
+    wrap.addEventListener("click", function (e) { if (e.target === wrap) wrap.remove(); });
+    return { wrap: wrap, box: box, remove: function () { wrap.remove(); } };
+  }
+  function askImport(raw) {
+    var incoming = normalizeImported(raw);
+    if (!incoming) { alert("Dit bestand bevat geen herkenbare KGB Budget-gegevens. Er is niets veranderd."); return; }
+    ensure();
+    var modal = buildModal("Backup terugzetten",
+      "In het bestand: " + incoming.budget.length + " budgetrijen.\nNu in de app: " + state.budget.length + " budgetrijen.\n\n" +
+      "Samenvoegen is het veiligst: bestaande rijen blijven staan en alleen nieuwe komen erbij (exacte dubbels worden overgeslagen).");
+    modal.box.appendChild(modalBtn("Samenvoegen (aanbevolen)", true, function () {
+      modal.remove();
+      var n = importData(raw, "merge");
+      toast("Backup samengevoegd ✅ " + n + " nieuwe rijen toegevoegd.");
+    }));
+    modal.box.appendChild(modalBtn("Alles vervangen", false, function () {
+      if (!confirm("Zeker? Alles vervangen wist de huidige gegevens in de app en zet alleen de backup terug.")) return;
+      modal.remove(); importData(raw, "replace"); toast("Backup teruggezet ✅");
+    }));
+    modal.box.appendChild(modalBtn("Annuleren", false, function () { modal.remove(); }));
+    document.body.appendChild(modal.wrap);
+  }
+  function syncBackupUI() {
+    var el = document.getElementById("backupStatus"); if (!el) return;
+    var last = null;
+    try { last = localStorage.getItem(BACKUP_KEY); } catch (e) { /* negeren */ }
+    if (!last) {
+      el.textContent = "⚠️ Nog geen backup gemaakt. Je gegevens staan alleen op dit toestel.";
+      el.style.color = "#b45309"; return;
+    }
+    var days = Math.floor((Date.now() - new Date(last).getTime()) / 86400000);
+    var when = new Date(last).toLocaleDateString("nl-BE");
+    if (days > 30) {
+      el.textContent = "⚠️ Laatste backup was " + when + " (" + days + " dagen geleden). Maak een nieuwe.";
+      el.style.color = "#b45309";
+    } else {
+      el.textContent = "Laatste backup: " + when + (days === 0 ? " (vandaag) ✅" : " (" + days + " dagen geleden) ✅");
+      el.style.color = "#15803d";
     }
   }
 
-  window.addEventListener("DOMContentLoaded", () => {
-    initTheme();
-    // safety: 2e run na render
-    setTimeout(initTheme, 250);
-  });
-})();
-
-
-
-/* KGB_THEME_ENGINE_SAFE v1 */
-(() => {
-  try {
-    const THEME_KEY = "kgb_finance_theme_v1";
-    const pastel = ["#A0C4FF","#BDB2FF","#FFC6FF","#9BF6FF","#FDFFB6","#CAFFBF","#FFADAD","#FFD6A5","#E4C1F9","#CDEAC0","#B9FBC0","#FFD5C2","#F7DAD9","#E2ECE9","#E6CBA8","#E4C6A1","#E8AEB7","#A0CED9","#E8D7FF","#A3D5D3","#D9E8E3","#FFF3B0","#FFCFD2","#F1E3FF","#C8E7FF","#E3F8FF","#FFEEE8","#FFE3E3","#E5FFFB","#F6E6FF","#F9D8D6","#D7F9F1","#F8E8C6","#FBE7E1","#E0F7FA","#E8F5E9","#FFEBEE","#FFFDE7","#EDE7F6","#E3F2FD","#FCE4EC","#F3E5F5","#FFECB3","#D1C4E9","#BBDEFB","#C8E6C9","#F0F4C3","#DCEDC8"];
-    const def = {bg:"#f5f7ff",card:"#ffffff",acc:"#7c9cf5",txt:"#0f172a",grid:"#e2e8f0",intensity:100,gridIntensity:100};
-    const $ = (s, c=document) => c.querySelector(s);
-
-    function colToRgb(hex){
-      hex=(hex||"").replace('#','');
-      if(hex.length===3) hex=hex.split('').map(x=>x+x).join('');
-      const n=parseInt(hex,16);
-      return {r:(n>>16)&255,g:(n>>8)&255,b:n&255};
+  /* ---- snel invoeren ---- */
+  var CATS = [["🍎","Eten"],["🏠","Huis"],["🚗","Auto"],["❤️","Gezondheid"],["👕","Kleding"],
+    ["✈️","Vakantie"],["📱","Abonnement"],["🧾","Verzekering"],["🎁","Cadeau"],["💶","Loon"],["💜","Overig"]];
+  function addQuick(amount, type, cat, date, desc) {
+    ensure();
+    var row = {
+      date: date || today(), cat: String(cat || "").trim() || "Overig",
+      desc: String(desc || "").trim(),
+      income: type === "income" ? round2(Math.abs(num(amount))) : 0,
+      expense: type === "income" ? 0 : round2(Math.abs(num(amount)))
+    };
+    state.budget.push(row);
+    selectedMonth = String(row.date).slice(0, 7);
+    saveAndRefresh();
+    return row;
+  }
+  function openQuickAdd() {
+    ensure();
+    var type = "expense", chosenCat = "";
+    var modal = buildModal("Snel toevoegen", "");
+    var box = modal.box;
+    var amt = document.createElement("input");
+    amt.type = "text"; amt.inputMode = "decimal"; amt.autocomplete = "off";
+    amt.placeholder = "Bedrag, bv. 12,50"; amt.setAttribute("aria-label", "Bedrag");
+    amt.style.cssText = "width:100%;box-sizing:border-box;font-size:28px;font-weight:800;text-align:center;padding:14px;border:2px solid #ddd6fe;border-radius:16px;margin:4px 0 12px";
+    box.appendChild(amt);
+    var toggle = document.createElement("div");
+    toggle.style.cssText = "display:flex;gap:8px;margin-bottom:12px";
+    var btnExp = modalBtn("− Uitgave", true, function () { type = "expense"; paintToggle(); });
+    var btnInc = modalBtn("+ Inkomen", false, function () { type = "income"; paintToggle(); });
+    btnExp.style.flex = "1"; btnInc.style.flex = "1";
+    toggle.appendChild(btnExp); toggle.appendChild(btnInc); box.appendChild(toggle);
+    function paintToggle() {
+      btnExp.style.background = type === "expense" ? "linear-gradient(135deg,#7c3aed,#9333ea)" : "#fff";
+      btnExp.style.color = type === "expense" ? "#fff" : "#4c1d95";
+      btnInc.style.background = type === "income" ? "linear-gradient(135deg,#16a34a,#22c55e)" : "#fff";
+      btnInc.style.color = type === "income" ? "#fff" : "#166534";
     }
-    function adjust(hex,f){
-      const {r,g,b}=colToRgb(hex);
-      const adj=(v)=>Math.max(0,Math.min(255, Math.round(v*(f/100))));
-      return `rgb(${adj(r)}, ${adj(g)}, ${adj(b)})`;
-    }
-    function load(){
-      try { return JSON.parse(localStorage.getItem(THEME_KEY)||"null") || {...def}; }
-      catch { return {...def}; }
-    }
-    function save(t){ localStorage.setItem(THEME_KEY, JSON.stringify(t)); }
-
-    function apply(t){
-      const root = document.documentElement;
-      root.style.setProperty('--bg',   adjust(t.bg,   t.intensity||100));
-      root.style.setProperty('--card', adjust(t.card, t.intensity||100));
-      root.style.setProperty('--acc',  adjust(t.acc,  t.intensity||100));
-      root.style.setProperty('--grid', adjust(t.grid, t.gridIntensity||100));
-      root.style.setProperty('--txt',  t.txt || "#0f172a");
-    }
-
-    function badge(msg){
-// [AUTO-DISABLED DEBUG BADGE]       let b = $("#kgbThemeBadge");
-      if (!b){
-        b = document.createElement("div");
-// [AUTO-DISABLED DEBUG BADGE]         b.id = "kgbThemeBadge";
-        b.style.cssText = "position:fixed;right:10px;bottom:10px;z-index:99999;padding:6px 10px;border-radius:12px;background:rgba(0,0,0,.7);color:#fff;font:12px system-ui;";
-        document.body.appendChild(b);
-      }
-      b.textContent = msg;
-    }
-
-    function init(){
-      const t = load();
-      apply(t);
-
-      let box = $("#swatches");
-      if (!box){
-        box = document.createElement("div");
-        box.id = "swatches";
-        box.className = "swatches";
-        document.body.appendChild(box);
-      }
-
-      // swatches bouwen (eenmalig)
-      if (!box.dataset.built){
-        box.dataset.built = "1";
-        box.innerHTML = "";
-        pastel.forEach(c => {
-          const btn = document.createElement("button");
-          btn.type = "button";
-          btn.className = "swatch";
-          btn.style.background = c;
-          btn.title = c;
-          btn.addEventListener("click", () => {
-            // default: accent aanpassen als er geen target dropdown bestaat
-            const target = $("#themeTarget");
-            const part = target ? target.value : "acc";
-            if (part === "bg") t.bg = c;
-            else if (part === "card") t.card = c;
-            else if (part === "acc") t.acc = c;
-            else if (part === "grid") t.grid = c;
-            else t.txt = c;
-            apply(t);
-          });
-          box.appendChild(btn);
-        });
-      }
-
-      // sliders live (pak gewoon de 2 ranges op de pagina)
-      const ranges = Array.from(document.querySelectorAll('input[type="range"]'));
-      if (ranges[0]){
-        ranges[0].addEventListener("input", e => { t.intensity = +e.target.value || 100; apply(t); });
-        ranges[0].addEventListener("change", e => { t.intensity = +e.target.value || 100; apply(t); });
-      }
-      if (ranges[1]){
-        ranges[1].addEventListener("input", e => { t.gridIntensity = +e.target.value || 100; apply(t); });
-        ranges[1].addEventListener("change", e => { t.gridIntensity = +e.target.value || 100; apply(t); });
-      }
-
-      // knoppen opslaan/reset (eerste match op tekst)
-      const btns = Array.from(document.querySelectorAll("button"));
-      const resetBtn = btns.find(b => (b.textContent||"").trim().toLowerCase()==="reset");
-      const saveBtn  = btns.find(b => (b.textContent||"").trim().toLowerCase()==="opslaan");
-      if (resetBtn) resetBtn.addEventListener("click", () => { Object.assign(t, def); apply(t); });
-      if (saveBtn)  saveBtn.addEventListener("click", () => { save(t); alert("Thema opgeslagen."); });
-
-// [AUTO-DISABLED DEBUG BADGE]       badge("THEME OK ✅  swatches=" + (box.children?.length || 0));
-    }
-
-    window.addEventListener("DOMContentLoaded", () => {
-      init();
-      setTimeout(init, 300);
+    paintToggle();
+    var chips = document.createElement("div");
+    chips.style.cssText = "display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px";
+    var names = CATS.map(function (c) { return c[1]; });
+    state.budget.forEach(function (r) {
+      var n = String(r.cat || "").trim();
+      if (n && names.indexOf(n) === -1) names.push(n);
     });
-  } catch (e) {
-    try {
-      const b = document.createElement("div");
-      b.style.cssText = "position:fixed;left:10px;bottom:10px;z-index:99999;padding:8px 10px;border-radius:12px;background:#b00020;color:#fff;font:12px system-ui;";
-      b.textContent = "THEME ERROR: " + (e && e.message ? e.message : e);
-      document.body.appendChild(b);
-    } catch {}
+    var chipBtns = [];
+    names.forEach(function (name) {
+      var icon = "💜";
+      CATS.forEach(function (c) { if (c[1] === name) icon = c[0]; });
+      var chip = document.createElement("button");
+      chip.type = "button"; chip.textContent = icon + " " + name;
+      chip.style.cssText = "padding:10px 14px;border-radius:999px;border:1px solid #ddd6fe;background:#f5f3ff;color:#4c1d95;font:700 15px system-ui,sans-serif;cursor:pointer";
+      chip.addEventListener("click", function () {
+        chosenCat = name; ownCat.value = "";
+        chipBtns.forEach(function (b) { b.style.background = "#f5f3ff"; b.style.color = "#4c1d95"; });
+        chip.style.background = "#7c3aed"; chip.style.color = "#fff";
+      });
+      chipBtns.push(chip); chips.appendChild(chip);
+    });
+    box.appendChild(chips);
+    var ownCat = document.createElement("input");
+    ownCat.type = "text"; ownCat.placeholder = "Of eigen categorie…"; ownCat.setAttribute("aria-label", "Eigen categorie");
+    ownCat.style.cssText = "width:100%;box-sizing:border-box;padding:12px;border:1px solid #ddd6fe;border-radius:14px;margin-bottom:10px;font-size:16px";
+    ownCat.addEventListener("input", function () { if (ownCat.value.trim()) chosenCat = ""; });
+    box.appendChild(ownCat);
+    var date = document.createElement("input");
+    date.type = "date"; date.value = today(); date.setAttribute("aria-label", "Datum");
+    date.style.cssText = "width:100%;box-sizing:border-box;padding:12px;border:1px solid #ddd6fe;border-radius:14px;margin-bottom:10px;font-size:16px";
+    box.appendChild(date);
+    var desc = document.createElement("input");
+    desc.type = "text"; desc.placeholder = "Omschrijving (mag leeg)"; desc.setAttribute("aria-label", "Omschrijving");
+    desc.style.cssText = date.style.cssText;
+    box.appendChild(desc);
+    box.appendChild(modalBtn("Bewaren", true, function () {
+      var amount = num(amt.value);
+      var cat = ownCat.value.trim() || chosenCat;
+      if (!amount || amount <= 0) { alert("Vul een bedrag in, bijvoorbeeld 12,50."); amt.focus(); return; }
+      if (!cat) { alert("Kies een categorie of typ er zelf een."); return; }
+      addQuick(amount, type, cat, date.value || today(), desc.value);
+      modal.remove();
+      toast((type === "income" ? "Inkomen" : "Uitgave") + " van € " + fmt(amount) + " toegevoegd ✅");
+    }));
+    box.appendChild(modalBtn("Annuleren", false, function () { modal.remove(); }));
+    document.body.appendChild(modal.wrap);
+    setTimeout(function () { try { amt.focus(); } catch (e) { /* negeren */ } }, 60);
   }
+
+  /* ---- thema (bestaande sleutel/velden behouden) ---- */
+  function colToRgb(hex) {
+    hex = String(hex || "").replace("#", "");
+    if (hex.length === 3) hex = hex.split("").map(function (x) { return x + x; }).join("");
+    var n = parseInt(hex || "000000", 16);
+    return { r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255 };
+  }
+  function adjust(hex, f) {
+    var c = colToRgb(hex);
+    function adj(v) { return Math.max(0, Math.min(255, Math.round(v * ((f || 100) / 100)))); }
+    return "rgb(" + adj(c.r) + ", " + adj(c.g) + ", " + adj(c.b) + ")";
+  }
+  var defaultTheme = { bg: "#f5f7ff", bg2: "#eaf6ff", card: "#ffffff", acc: "#7c9cf5", accStrong: "#3b82f6", txt: "#0f172a", grid: "#e2e8f0", intensity: 100, gridIntensity: 100 };
+  var theme = Object.assign({}, defaultTheme, safeParse(localStorage.getItem(THEME_KEY)) || {});
+  function applyTheme(t) {
+    var root = document.documentElement.style;
+    root.setProperty("--bg", adjust(t.bg, t.intensity));
+    if (t.bg2) root.setProperty("--bg2", adjust(t.bg2, t.intensity));
+    root.setProperty("--card", adjust(t.card, t.intensity));
+    root.setProperty("--acc", adjust(t.acc, t.intensity));
+    if (t.accStrong) root.setProperty("--acc-strong", adjust(t.accStrong, t.intensity));
+    root.setProperty("--txt", t.txt);
+    root.setProperty("--grid", adjust(t.grid, t.gridIntensity));
+  }
+  function buildSwatches() {
+    var box = $("#swatches"); if (!box) return;
+    box.innerHTML = "";
+    pastel.forEach(function (c) {
+      var b = document.createElement("button");
+      b.type = "button"; b.style.background = c; b.title = c;
+      b.addEventListener("click", function () {
+        var tgt = $("#themeTarget"); if (!tgt) return;
+        theme[tgt.value] = c;
+        if (tgt.value === "acc") theme.accStrong = c;
+        applyTheme(theme);
+      });
+      box.appendChild(b);
+    });
+    var i = $("#intensity"); if (i) i.value = theme.intensity;
+    var g = $("#gridIntensity"); if (g) g.value = theme.gridIntensity;
+  }
+
+  /* ---- init ---- */
+  function init() {
+    ensure();
+    var dateEl = $("#b_date"); if (dateEl && !dateEl.value) dateEl.value = today();
+    var form = $("#addBudget");
+    if (form) {
+      form.setAttribute("novalidate", "");
+      form.addEventListener("submit", function (e) {
+        e.preventDefault();
+        var cat = $("#b_cat").value.trim();
+        if (!cat) { alert("Vul eerst een categorie in."); $("#b_cat").focus(); return; }
+        state.budget.push({
+          date: $("#b_date").value || today(), cat: cat,
+          desc: $("#b_desc").value.trim(),
+          income: num($("#b_inc").value), expense: num($("#b_exp").value)
+        });
+        form.reset(); $("#b_date").value = today();
+        saveAndRefresh();
+      });
+    }
+    var tbl = $("#tblBudget");
+    if (tbl) {
+      tbl.addEventListener("input", function (e) {
+        var t = e.target;
+        if (!t || t.tagName !== "INPUT") return;
+        var i = +t.getAttribute("data-i"), k = t.getAttribute("data-k");
+        if (!state.budget[i] || !k) return;
+        state.budget[i][k] = (k === "income" || k === "expense") ? num(t.value) : t.value;
+        persist(); renderDashboard();
+      });
+      tbl.addEventListener("change", function () { saveAndRefresh(); });
+      tbl.addEventListener("click", function (e) {
+        var b = e.target.closest ? e.target.closest("button[data-a]") : null;
+        if (!b) return;
+        var i = +b.getAttribute("data-i"), a = b.getAttribute("data-a");
+        if (!state.budget[i]) return;
+        if (a === "del") {
+          var removed = state.budget.splice(i, 1)[0];
+          saveAndRefresh();
+          toast("Budgetrij verwijderd.", "Ongedaan maken", function () {
+            state.budget.splice(Math.min(i, state.budget.length), 0, removed);
+            saveAndRefresh(); toast("Teruggezet ✅");
+          });
+          return;
+        }
+        if (a === "up" && i > 0) { var t1 = state.budget[i - 1]; state.budget[i - 1] = state.budget[i]; state.budget[i] = t1; }
+        else if (a === "down" && i < state.budget.length - 1) { var t2 = state.budget[i + 1]; state.budget[i + 1] = state.budget[i]; state.budget[i] = t2; }
+        else return;
+        saveAndRefresh();
+      });
+    }
+    $$('input[name="ctype"]').forEach(function (r) {
+      if (r.value === chartType) r.checked = true;
+      r.addEventListener("change", function () { chartType = r.value; setPref({ chartType: chartType }); renderDashboard(); });
+    });
+    var prev = $("#monthPrev"), next = $("#monthNext"), todayBtn = $("#monthToday");
+    if (prev) prev.addEventListener("click", function () { selectedMonth = shiftMonth(selectedMonth, -1); refresh(); });
+    if (next) next.addEventListener("click", function () { selectedMonth = shiftMonth(selectedMonth, 1); refresh(); });
+    if (todayBtn) todayBtn.addEventListener("click", function () { selectedMonth = monthKeyOf(new Date()); refresh(); });
+    var dl = $("#backupDownload"); if (dl) dl.addEventListener("click", downloadBackup);
+    var file = $("#backupFile"), up = $("#backupRestore");
+    if (up && file) up.addEventListener("click", function () { file.click(); });
+    if (file) file.addEventListener("change", function () {
+      var f = file.files && file.files[0]; file.value = "";
+      if (!f) return;
+      f.text().then(function (txt) {
+        var raw;
+        try { raw = JSON.parse(txt); } catch (e) { alert("Dit is geen geldig backupbestand. Er is niets veranderd."); return; }
+        askImport(raw);
+      }).catch(function () { alert("Het bestand kon niet gelezen worden. Er is niets veranderd."); });
+    });
+    syncBackupUI();
+    if (!document.getElementById("quickAddFab")) {
+      var fab = document.createElement("button");
+      fab.id = "quickAddFab"; fab.type = "button"; fab.textContent = "+";
+      fab.setAttribute("aria-label", "Snel uitgave of inkomen toevoegen");
+      fab.style.cssText = "position:fixed;right:18px;bottom:calc(18px + env(safe-area-inset-bottom));z-index:2147483644;width:64px;height:64px;border-radius:50%;border:0;background:linear-gradient(135deg,#7c3aed,#9333ea);color:#fff;font-size:36px;font-weight:800;line-height:1;box-shadow:0 12px 30px rgba(124,58,237,.45);cursor:pointer";
+      fab.addEventListener("click", openQuickAdd);
+      document.body.appendChild(fab);
+    }
+    var intensity = $("#intensity");
+    if (intensity) intensity.addEventListener("input", function (e) { theme.intensity = +e.target.value; applyTheme(theme); });
+    var gridI = $("#gridIntensity");
+    if (gridI) gridI.addEventListener("input", function (e) { theme.gridIntensity = +e.target.value; applyTheme(theme); });
+    var reset = $("#themeReset");
+    if (reset) reset.addEventListener("click", function () { theme = Object.assign({}, defaultTheme); applyTheme(theme); buildSwatches(); });
+    var save = $("#themeSave");
+    if (save) save.addEventListener("click", function () {
+      try { localStorage.setItem(THEME_KEY, JSON.stringify(theme)); } catch (e) { /* negeren */ }
+      alert("Thema opgeslagen.");
+    });
+    applyTheme(theme);
+    buildSwatches();
+    refresh();
+  }
+
+  window.KGBFinance = {
+    num: num, fmt: fmt, monthTotals: monthTotals, shiftMonth: shiftMonth, monthLabel: monthLabel,
+    getSelectedMonth: function () { return selectedMonth; },
+    setSelectedMonth: function (m) { selectedMonth = m; refresh(); },
+    exportData: exportData, importData: importData, addQuick: addQuick,
+    normalizeImported: normalizeImported,
+    _getState: function () { return state; },
+    _setState: function (s) { state = s; ensure(); }
+  };
+  window.KGBBudget = window.KGBFinance;
+
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
+  else init();
 })();

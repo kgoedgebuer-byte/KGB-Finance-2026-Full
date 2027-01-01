@@ -16,7 +16,7 @@
   <title>KGB Finance 2025 — Budget</title><link rel="manifest" href="manifest.webmanifest?v=1766396862"><meta name="theme-color" content="#ede9fe"><link rel="stylesheet" href="styles.css?v=1766169624?v=20251219192508" />
 
   <script defer src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js?v=20251219165610"></script>
-  <script defer src="app.js?v=20261231"></script>
+  <script defer src="app.js?v=20270101"></script>
   <script defer src="../common/kgb_year_dropdown.js?v=20251219165610"></script>
 
 <link rel="icon" href="icons/icon-192-maskable-1766396862.png" type="image/png">
@@ -100,12 +100,19 @@ td,th{font-variant-numeric:tabular-nums}
 
     <div class="bil-hero" aria-label="Maandoverzicht">
       <h2>Overzicht</h2>
-      <div class="sub">Uitgegeven en verdiend in één oogopslag</div>
+            <div class="monthNav" style="display:flex;align-items:center;justify-content:center;gap:10px;margin:6px 0 2px">
+        <button id="monthPrev" type="button" aria-label="Vorige maand" style="width:44px;height:44px;border-radius:50%;border:1px solid var(--bil-line);background:#fff;color:#6d28d9;font-size:22px;font-weight:800;cursor:pointer">‹</button>
+        <strong id="monthLabel" style="font-size:18px;text-transform:capitalize;min-width:150px">deze maand</strong>
+        <button id="monthNext" type="button" aria-label="Volgende maand" style="width:44px;height:44px;border-radius:50%;border:1px solid var(--bil-line);background:#fff;color:#6d28d9;font-size:22px;font-weight:800;cursor:pointer">›</button>
+        <button id="monthToday" type="button" style="padding:9px 13px;border-radius:999px;border:1px solid var(--bil-line);background:#fff;color:#6d28d9;font-weight:700;cursor:pointer">Vandaag</button>
+      </div>
+      <div class="sub" id="monthSub">Uitgegeven en verdiend deze maand</div>
       <div class="bil-rings">
         <div class="bil-ring spent" id="bilSpent"><div class="in"><span class="lab">Uitgegeven</span><span class="amt" id="bilSpentAmt">0,00</span></div></div>
         <div class="bil-ring earned" id="bilEarned"><div class="in"><span class="lab">Verdiend</span><span class="amt" id="bilEarnedAmt">0,00</span></div></div>
       </div>
-      <div class="bil-saldo">Saldo <strong id="bilSaldoAmt">0,00</strong></div>
+      <div class="bil-saldo">Saldo deze maand <strong id="bilSaldoAmt">0,00</strong></div>
+      <div id="monthCompare" style="margin-top:8px;color:var(--muted);font-size:13px"></div>
     </div>
 
     <div class="cards">
@@ -116,8 +123,18 @@ td,th{font-variant-numeric:tabular-nums}
 
     
     <div class="bil-cats" aria-label="Uitgaven per categorie">
-      <h3>Uitgaven per categorie</h3>
-      <div id="bilCatList"><div class="bil-empty">Nog geen uitgaven in het budget.</div></div>
+      <h3>Uitgaven per categorie deze maand</h3>
+      <div id="bilCatList"><div class="bil-empty">Nog geen uitgaven in deze maand.</div></div>
+    </div>
+    <div class="bil-cats" aria-label="Backup">
+      <h3>💾 Backup</h3>
+      <p id="backupStatus" style="margin:0 0 12px;font-weight:650">Backupstatus laden…</p>
+      <div style="display:flex;gap:10px;flex-wrap:wrap">
+        <button id="backupDownload" type="button" style="flex:1;min-width:150px;padding:13px;border-radius:14px;border:0;background:linear-gradient(135deg,#7c3aed,#9333ea);color:#fff;font-weight:800;font-size:16px;cursor:pointer">Backup bewaren</button>
+        <button id="backupRestore" type="button" style="flex:1;min-width:150px;padding:13px;border-radius:14px;border:1px solid #ddd6fe;background:#fff;color:#4c1d95;font-weight:800;font-size:16px;cursor:pointer">Backup terugzetten</button>
+      </div>
+      <input id="backupFile" type="file" accept="application/json,.json" hidden>
+      <p style="color:var(--muted);font-size:13px;margin:10px 0 0">Het backupbestand bevat al je gegevens van deze app. Bewaar het op een veilige plek, bijvoorbeeld in je bestanden of Drive. Terugzetten vraagt eerst of je wil samenvoegen of alles vervangen.</p>
     </div>
     <div class="chartBar">
       <div class="left">
@@ -140,8 +157,8 @@ td,th{font-variant-numeric:tabular-nums}
       <input id="b_date" type="date" required />
       <input id="b_cat" type="text" placeholder="Categorie" required />
       <input id="b_desc" type="text" placeholder="Omschrijving" />
-      <input id="b_inc" type="number" step="0.01" inputmode="decimal" placeholder="Inkomen">
-      <input id="b_exp" type="number" step="0.01" inputmode="decimal" placeholder="Uitgave">
+      <input id="b_inc" type="text" inputmode="decimal" autocomplete="off" placeholder="Inkomen">
+      <input id="b_exp" type="text" inputmode="decimal" autocomplete="off" placeholder="Uitgave">
       <button type="submit">➕ Toevoegen</button>
     </form>
 
@@ -202,7 +219,7 @@ td,th{font-variant-numeric:tabular-nums}
 
 </main>
 
-<footer><small>© KGB Budget · versie 2026-12-31 · v16</small></footer>
+<footer><small>© KGB Budget · versie 2027-01-01 · v17</small></footer>
 
 <!-- Tabs: ALWAYS work, even if app.js?v=1766169624 is broken -->
 <script>
@@ -231,11 +248,54 @@ td,th{font-variant-numeric:tabular-nums}
 
 <!-- Service worker (laat staan als je PWA wil) -->
 <script>
+/* v17: service worker + updatebalk, netwerk-eerst. Gegevens in
+   localStorage (kgb_finance_budget_only_v1) worden nooit aangeraakt. */
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    // SW disabled for budget-v2 (cache issues).catch(()=>{});
+    navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(()=>{});
   });
 }
+</script>
+<script>
+(function(){
+  if(!("serviceWorker" in navigator)) return;
+  var clicked=false, reloading=false, shown=false;
+  navigator.serviceWorker.addEventListener("controllerchange",function(){
+    if(clicked && !reloading){ reloading=true; location.reload(); }
+  });
+  function show(worker){
+    if(shown || !worker) return; shown=true;
+    function build(){
+      if(document.getElementById("kgb-update-balk")) return;
+      var bar=document.createElement("div");
+      bar.id="kgb-update-balk"; bar.setAttribute("role","alert");
+      bar.style.cssText="position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:2147483647;display:flex;align-items:center;gap:12px;justify-content:space-between;background:#263238;color:#fff;padding:12px 14px;border-radius:14px;box-shadow:0 6px 24px rgba(0,0,0,.35);font:600 15px system-ui,sans-serif";
+      var txt=document.createElement("span"); txt.textContent="Nieuwe versie beschikbaar";
+      var btn=document.createElement("button"); btn.type="button"; btn.textContent="Bijwerken";
+      btn.style.cssText="flex:0 0 auto;background:#f48fb1;color:#263238;border:0;border-radius:10px;padding:9px 16px;font:700 15px system-ui,sans-serif;cursor:pointer";
+      btn.addEventListener("click",function(){
+        clicked=true; btn.disabled=true; btn.textContent="Bezig\u2026";
+        try{ worker.postMessage({type:"SKIP_WAITING"}); }catch(e){}
+      });
+      bar.appendChild(txt); bar.appendChild(btn); document.body.appendChild(bar);
+    }
+    if(document.body) build(); else document.addEventListener("DOMContentLoaded",build);
+  }
+  function watch(reg){
+    if(!reg) return;
+    if(reg.waiting && navigator.serviceWorker.controller) show(reg.waiting);
+    reg.addEventListener("updatefound",function(){
+      var nw=reg.installing; if(!nw) return;
+      nw.addEventListener("statechange",function(){
+        if(nw.state==="installed" && navigator.serviceWorker.controller) show(nw);
+      });
+    });
+    function check(){ try{ var p=reg.update(); if(p&&p.catch)p.catch(function(){}); }catch(e){} }
+    check(); setInterval(check,60*60*1000);
+    document.addEventListener("visibilitychange",function(){ if(!document.hidden) check(); });
+  }
+  navigator.serviceWorker.ready.then(watch).catch(function(){});
+})();
 </script>
 
 
@@ -249,7 +309,7 @@ if ('serviceWorker' in navigator) {
 
 
 <script>
-/* Bilance-stijl v16: alleen weergave. Leest de al berekende totalen en de
+/* Bilance-stijl v16/v17: alleen weergave. Leest de al berekende totalen en de
    budgettabel; schrijft niets naar opslag en verandert geen gegevens. */
 (function(){
   function parseBE(s){ if(!s) return 0; s=String(s).replace(/[^0-9,.-]/g,"");
@@ -284,16 +344,18 @@ if ('serviceWorker' in navigator) {
       var c=document.getElementById("bilSaldoAmt"); if(c&&salEl) c.textContent=salEl.textContent;
       var list=document.getElementById("bilCatList"); if(!list) return;
       var sums={}, order=[];
+      var selMonth=(window.KGBFinance&&window.KGBFinance.getSelectedMonth)?window.KGBFinance.getSelectedMonth():"";
       document.querySelectorAll("#tblBudget tbody tr").forEach(function(tr){
-        var cat=tr.querySelector('input[data-k="cat"]'), ex=tr.querySelector('input[data-k="expense"]');
+        var cat=tr.querySelector('input[data-k="cat"]'), ex=tr.querySelector('input[data-k="expense"]'), dt=tr.querySelector('input[data-k="date"]');
         if(!cat||!ex) return;
+        if(selMonth && (!dt || String(dt.value||"").slice(0,7)!==selMonth)) return;
         var name=(cat.value||"").trim()||"Overig", val=Math.abs(parseBE(ex.value));
         if(!val) return;
         if(!(name in sums)){ sums[name]=0; order.push(name); }
         sums[name]+=val;
       });
       var names=order.sort(function(x,y){return sums[y]-sums[x];}).slice(0,6);
-      if(!names.length){ list.innerHTML='<div class="bil-empty">Nog geen uitgaven in het budget.</div>'; return; }
+      if(!names.length){ list.innerHTML='<div class="bil-empty">Nog geen uitgaven in deze maand.</div>'; return; }
       var max=sums[names[0]]||1;
       list.innerHTML=names.map(function(name){
         var ic=iconFor(name), pct=Math.max(4,Math.round(sums[name]/max*100));

@@ -8,7 +8,9 @@
  *   Dividend is altijd een totaalbedrag. Winst = max(netto,0),
  *   verlies = max(-netto,0), afgerond op centen.
  * Dashboard Beleggingen/Crypto = som van netto in het actieve jaar.
- * Budget: inkomen/uitgave/saldo over alle budgetrijen.
+ * Budget-overzicht (v17): inkomen/uitgave/saldo, cirkels, categorieen en
+ * grafiek volgen de gekozen maand; vergelijking met vorige maand.
+ * Backup als bestand, snel invoeren met + en verwijderen met Ongedaan maken.
  */
 (function () {
   "use strict";
@@ -127,6 +129,23 @@
   storeYear(activeYear);
   window.activeYear = activeYear;
 
+  /* ---------- gekozen maand (v17) ---------- */
+  var MONTH_NAMES = ["januari","februari","maart","april","mei","juni","juli","augustus","september","oktober","november","december"];
+  function monthKeyOf(d) { return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0"); }
+  var selectedMonth = monthKeyOf(new Date());
+  function shiftMonth(key, delta) {
+    var y = +key.slice(0, 4), m = +key.slice(5, 7) - 1 + delta;
+    var d = new Date(y, m, 1);
+    return monthKeyOf(d);
+  }
+  function monthLabel(key) { return MONTH_NAMES[+key.slice(5, 7) - 1] + " " + key.slice(0, 4); }
+  function inMonth(r, key) { return String(r.date || "").slice(0, 7) === key; }
+  function monthTotals(key) {
+    ensure(); var inc = 0, exp = 0;
+    state.budget.forEach(function (r) { if (inMonth(r, key)) { inc += num(r.income); exp += num(r.expense); } });
+    return { income: round2(inc), expense: round2(exp), saldo: round2(inc - exp) };
+  }
+
   /* ---------- berekeningsstand ---------- */
 
   function getMode() {
@@ -174,8 +193,8 @@
 
   function totals() {
     ensure();
-    var inc = 0, exp = 0, inv = 0, cr = 0;
-    state.budget.forEach(function (r) { inc += num(r.income); exp += num(r.expense); });
+    var mt = monthTotals(selectedMonth);
+    var inc = mt.income, exp = mt.expense, inv = 0, cr = 0;
     state.investments.forEach(function (r) {
       if (yearOf(r.date) === activeYear) inv += investNet(r);
     });
@@ -207,7 +226,27 @@
       var el = document.getElementById(id);
       if (el) el.textContent = fmt(map[id]);
     });
+    syncMonthUI(t);
     return t;
+  }
+
+  function syncMonthUI(t) {
+    var lab = document.getElementById("monthLabel");
+    if (lab) lab.textContent = monthLabel(selectedMonth);
+    var cmp = document.getElementById("monthCompare");
+    if (cmp) {
+      var prev = monthTotals(shiftMonth(selectedMonth, -1));
+      var dExp = round2(t.expense - prev.expense), dSaldo = round2(t.saldo - prev.saldo);
+      function diff(v, invert) {
+        if (!v) return "evenveel";
+        var good = invert ? v < 0 : v > 0;
+        return (v > 0 ? "+" : "−") + "€ " + fmt(Math.abs(v)) + (good ? " 👍" : "");
+      }
+      cmp.textContent = "Vorige maand (" + monthLabel(shiftMonth(selectedMonth, -1)) + "): uitgegeven € " + fmt(prev.expense) +
+        " (" + diff(dExp, true) + "), saldo € " + fmt(prev.saldo) + " (" + diff(dSaldo, false) + ")";
+    }
+    var sub = document.getElementById("monthSub");
+    if (sub) sub.textContent = "Uitgegeven en verdiend in " + monthLabel(selectedMonth);
   }
 
   function renderChart(t) {
@@ -223,7 +262,7 @@
       });
     } else {
       var labels = [], data = [], run = 0;
-      state.budget.slice()
+      state.budget.filter(function (r) { return inMonth(r, selectedMonth); }).slice()
         .sort(function (a, b) { return String(a.date || "") < String(b.date || "") ? -1 : 1; })
         .forEach(function (r) {
           run = round2(run + num(r.income) - num(r.expense));
@@ -465,7 +504,10 @@
       var list = state[listName];
       if (!list || !list[i]) return;
       if (a === "del") {
-        list.splice(i, 1);
+        var removed = list.splice(i, 1)[0];
+        saveAndRefresh();
+        showUndo(listName, i, removed);
+        return;
       } else if (a === "up" || a === "down") {
         // Wissel met de vorige/volgende zichtbare rij (zelfde jaarfilter).
         var yearFiltered = listName === "investments" || listName === "crypto";
@@ -511,6 +553,310 @@
   }
 
   function val(id) { var el = document.getElementById(id); return el ? el.value : ""; }
+
+
+  /* ---------- v17: backup, snel invoeren, ongedaan maken ---------- */
+
+  var BACKUP_KEY = "kgb_finance_last_backup_v1";
+  var LIST_LABEL = { budget: "budgetrij", investments: "belegging", crypto: "cryptorij", agenda: "agendarij" };
+
+  function toast(msg, actionLabel, actionFn) {
+    var old = document.getElementById("kgb-toast"); if (old) old.remove();
+    var bar = document.createElement("div");
+    bar.id = "kgb-toast"; bar.setAttribute("role", "status");
+    bar.style.cssText = "position:fixed;left:12px;right:12px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:2147483646;display:flex;align-items:center;gap:12px;justify-content:space-between;background:#263238;color:#fff;padding:12px 14px;border-radius:14px;box-shadow:0 6px 24px rgba(0,0,0,.35);font:600 15px system-ui,sans-serif";
+    var txt = document.createElement("span"); txt.textContent = msg; bar.appendChild(txt);
+    if (actionLabel && actionFn) {
+      var btn = document.createElement("button"); btn.type = "button"; btn.textContent = actionLabel;
+      btn.style.cssText = "flex:0 0 auto;background:#a78bfa;color:#1e1b4b;border:0;border-radius:10px;padding:9px 14px;font:800 15px system-ui,sans-serif;cursor:pointer";
+      btn.addEventListener("click", function () { bar.remove(); actionFn(); });
+      bar.appendChild(btn);
+    }
+    document.body.appendChild(bar);
+    setTimeout(function () { if (bar.parentNode) bar.remove(); }, 9000);
+  }
+
+  function showUndo(listName, index, row) {
+    toast((LIST_LABEL[listName] || "Rij") + " verwijderd.", "Ongedaan maken", function () {
+      ensure();
+      var list = state[listName];
+      list.splice(Math.min(index, list.length), 0, row);
+      saveAndRefresh();
+      toast("Teruggezet ✅");
+    });
+  }
+
+  function exportData() {
+    ensure(); recalcAll();
+    return {
+      app: "KGB Finance", kind: "kgb-finance-backup", version: 17,
+      exportedAt: new Date().toISOString(),
+      data: JSON.parse(JSON.stringify(state)),
+      theme: safeParse(localStorage.getItem(THEME_KEY)),
+      pref: safeParse(localStorage.getItem(PREF_KEY)),
+      calcMode: calcMode
+    };
+  }
+  function safeParse(s) { try { return s ? JSON.parse(s) : null; } catch (e) { return null; } }
+
+  function downloadBackup() {
+    var payload = exportData();
+    var blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "kgb-finance-backup-" + today() + ".json";
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
+    try { localStorage.setItem(BACKUP_KEY, new Date().toISOString()); } catch (e) { /* negeren */ }
+    syncBackupUI();
+    toast("Backup bewaard 💾 Bewaar het bestand op een veilige plek.");
+  }
+
+  function normalizeImported(raw) {
+    if (!raw || typeof raw !== "object") return null;
+    var d = (raw.data && typeof raw.data === "object") ? raw.data : raw;
+    var out = { budget: [], investments: [], crypto: [], agenda: [] };
+    var any = false;
+    Object.keys(out).forEach(function (k) {
+      if (Array.isArray(d[k])) { out[k] = d[k].filter(function (r) { return r && typeof r === "object"; }); any = true; }
+    });
+    return any ? out : null;
+  }
+
+  function importData(raw, mode) {
+    var incoming = normalizeImported(raw);
+    if (!incoming) throw new Error("Geen herkenbare KGB Finance-gegevens in dit bestand.");
+    ensure();
+    var added = 0;
+    if (mode === "replace") {
+      state = incoming;
+      added = incoming.budget.length + incoming.investments.length + incoming.crypto.length + incoming.agenda.length;
+    } else {
+      ["budget", "investments", "crypto", "agenda"].forEach(function (k) {
+        var seen = {};
+        state[k].forEach(function (r) { seen[JSON.stringify(r)] = true; });
+        incoming[k].forEach(function (r) {
+          var key = JSON.stringify(r);
+          if (!seen[key]) { state[k].push(r); seen[key] = true; added++; }
+        });
+      });
+    }
+    if (raw && raw.theme && typeof raw.theme === "object") {
+      try { localStorage.setItem(THEME_KEY, JSON.stringify(raw.theme)); } catch (e) { /* negeren */ }
+      theme = Object.assign({}, defaultTheme, raw.theme); applyTheme(); buildSwatches();
+    }
+    if (raw && (raw.calcMode === "per" || raw.calcMode === "total")) {
+      calcMode = raw.calcMode;
+      try { localStorage.setItem(MODE_KEY, calcMode); } catch (e) { /* negeren */ }
+    }
+    saveAndRefresh();
+    return added;
+  }
+
+  function countsText(d) {
+    return d.budget.length + " budgetrijen, " + d.investments.length + " beleggingen, " +
+      d.crypto.length + " cryptorijen, " + d.agenda.length + " agendarijen";
+  }
+
+  function askImport(raw) {
+    var incoming = normalizeImported(raw);
+    if (!incoming) { alert("Dit bestand bevat geen herkenbare KGB Finance-gegevens. Er is niets veranderd."); return; }
+    ensure();
+    var current = countsText(state);
+    var modal = buildModal("Backup terugzetten",
+      "In het bestand: " + countsText(incoming) + ".\nNu in de app: " + current + ".\n\n" +
+      "Samenvoegen is het veiligst: bestaande rijen blijven staan en alleen nieuwe komen erbij (exacte dubbels worden overgeslagen).");
+    var merge = modalBtn("Samenvoegen (aanbevolen)", true, function () {
+      modal.remove();
+      var n = importData(raw, "merge");
+      toast("Backup samengevoegd ✅ " + n + " nieuwe rijen toegevoegd.");
+    });
+    var replace = modalBtn("Alles vervangen", false, function () {
+      if (!confirm("Zeker? Alles vervangen wist de huidige gegevens in de app en zet alleen de backup terug.")) return;
+      modal.remove();
+      importData(raw, "replace");
+      toast("Backup teruggezet ✅");
+    });
+    var cancel = modalBtn("Annuleren", false, function () { modal.remove(); });
+    modal.box.appendChild(merge); modal.box.appendChild(replace); modal.box.appendChild(cancel);
+    document.body.appendChild(modal.wrap);
+  }
+
+  function modalBtn(label, primary, fn) {
+    var b = document.createElement("button"); b.type = "button"; b.textContent = label;
+    b.style.cssText = "display:block;width:100%;margin:8px 0;padding:13px;border-radius:14px;font:800 16px system-ui,sans-serif;cursor:pointer;" +
+      (primary ? "background:linear-gradient(135deg,#7c3aed,#9333ea);color:#fff;border:0" : "background:#fff;color:#4c1d95;border:1px solid #ddd6fe");
+    b.addEventListener("click", fn);
+    return b;
+  }
+
+  function buildModal(title, text) {
+    var wrap = document.createElement("div");
+    wrap.style.cssText = "position:fixed;inset:0;z-index:2147483645;background:rgba(30,27,75,.45);display:flex;align-items:flex-end;justify-content:center;padding:12px";
+    var box = document.createElement("div");
+    box.style.cssText = "background:#fff;color:#1e1b4b;border-radius:22px;padding:18px;width:100%;max-width:520px;max-height:92vh;overflow:auto;font:400 15px system-ui,sans-serif;box-shadow:0 18px 50px rgba(0,0,0,.3)";
+    var h = document.createElement("h3"); h.textContent = title; h.style.cssText = "margin:0 0 8px;font-size:19px";
+    box.appendChild(h);
+    if (text) {
+      var p = document.createElement("p"); p.textContent = text;
+      p.style.cssText = "white-space:pre-line;margin:0 0 10px;line-height:1.45";
+      box.appendChild(p);
+    }
+    wrap.appendChild(box);
+    wrap.addEventListener("click", function (e) { if (e.target === wrap) wrap.remove(); });
+    return { wrap: wrap, box: box, remove: function () { wrap.remove(); } };
+  }
+
+  function syncBackupUI() {
+    var el = document.getElementById("backupStatus");
+    if (!el) return;
+    var last = null;
+    try { last = localStorage.getItem(BACKUP_KEY); } catch (e) { /* negeren */ }
+    if (!last) {
+      el.textContent = "⚠️ Nog geen backup gemaakt. Je gegevens staan alleen op dit toestel.";
+      el.style.color = "#b45309"; return;
+    }
+    var days = Math.floor((Date.now() - new Date(last).getTime()) / 86400000);
+    var when = new Date(last).toLocaleDateString("nl-BE");
+    if (days > 30) {
+      el.textContent = "⚠️ Laatste backup was " + when + " (" + days + " dagen geleden). Maak een nieuwe.";
+      el.style.color = "#b45309";
+    } else {
+      el.textContent = "Laatste backup: " + when + (days === 0 ? " (vandaag) ✅" : " (" + days + " dagen geleden) ✅");
+      el.style.color = "#15803d";
+    }
+  }
+
+  var CATS = [["🍎", "Eten"], ["🏠", "Huis"], ["🚗", "Auto"], ["❤️", "Gezondheid"],
+    ["👕", "Kleding"], ["✈️", "Vakantie"], ["📱", "Abonnement"], ["🧾", "Verzekering"],
+    ["🎁", "Cadeau"], ["💶", "Loon"], ["💜", "Overig"]];
+
+  function addQuick(amount, type, cat, date, desc) {
+    ensure();
+    var row = {
+      date: date || today(), cat: String(cat || "").trim() || "Overig",
+      desc: String(desc || "").trim(),
+      income: type === "income" ? round2(Math.abs(num(amount))) : 0,
+      expense: type === "income" ? 0 : round2(Math.abs(num(amount)))
+    };
+    state.budget.push(row);
+    selectedMonth = String(row.date).slice(0, 7);
+    saveAndRefresh();
+    return row;
+  }
+
+  function openQuickAdd() {
+    ensure();
+    var type = "expense", chosenCat = "";
+    var modal = buildModal("Snel toevoegen", "");
+    var box = modal.box;
+
+    var amt = document.createElement("input");
+    amt.type = "text"; amt.inputMode = "decimal"; amt.autocomplete = "off";
+    amt.placeholder = "Bedrag, bv. 12,50"; amt.setAttribute("aria-label", "Bedrag");
+    amt.style.cssText = "width:100%;box-sizing:border-box;font-size:28px;font-weight:800;text-align:center;padding:14px;border:2px solid #ddd6fe;border-radius:16px;margin:4px 0 12px";
+    box.appendChild(amt);
+
+    var toggle = document.createElement("div");
+    toggle.style.cssText = "display:flex;gap:8px;margin-bottom:12px";
+    var btnExp = modalBtn("− Uitgave", true, function () { type = "expense"; paintToggle(); });
+    var btnInc = modalBtn("+ Inkomen", false, function () { type = "income"; paintToggle(); });
+    btnExp.style.flex = "1"; btnInc.style.flex = "1";
+    toggle.appendChild(btnExp); toggle.appendChild(btnInc); box.appendChild(toggle);
+    function paintToggle() {
+      btnExp.style.background = type === "expense" ? "linear-gradient(135deg,#7c3aed,#9333ea)" : "#fff";
+      btnExp.style.color = type === "expense" ? "#fff" : "#4c1d95";
+      btnInc.style.background = type === "income" ? "linear-gradient(135deg,#16a34a,#22c55e)" : "#fff";
+      btnInc.style.color = type === "income" ? "#fff" : "#166534";
+    }
+    paintToggle();
+
+    var chips = document.createElement("div");
+    chips.style.cssText = "display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px";
+    var names = CATS.map(function (c) { return c[1]; });
+    state.budget.forEach(function (r) {
+      var n = String(r.cat || "").trim();
+      if (n && names.indexOf(n) === -1) names.push(n);
+    });
+    var chipBtns = [];
+    names.forEach(function (name) {
+      var icon = "💜";
+      CATS.forEach(function (c) { if (c[1] === name) icon = c[0]; });
+      var chip = document.createElement("button");
+      chip.type = "button"; chip.textContent = icon + " " + name;
+      chip.style.cssText = "padding:10px 14px;border-radius:999px;border:1px solid #ddd6fe;background:#f5f3ff;color:#4c1d95;font:700 15px system-ui,sans-serif;cursor:pointer";
+      chip.addEventListener("click", function () {
+        chosenCat = name; ownCat.value = "";
+        chipBtns.forEach(function (b) { b.style.background = "#f5f3ff"; b.style.color = "#4c1d95"; });
+        chip.style.background = "#7c3aed"; chip.style.color = "#fff";
+      });
+      chipBtns.push(chip); chips.appendChild(chip);
+    });
+    box.appendChild(chips);
+
+    var ownCat = document.createElement("input");
+    ownCat.type = "text"; ownCat.placeholder = "Of eigen categorie…"; ownCat.setAttribute("aria-label", "Eigen categorie");
+    ownCat.style.cssText = "width:100%;box-sizing:border-box;padding:12px;border:1px solid #ddd6fe;border-radius:14px;margin-bottom:10px;font-size:16px";
+    ownCat.addEventListener("input", function () { if (ownCat.value.trim()) chosenCat = ""; });
+    box.appendChild(ownCat);
+
+    var date = document.createElement("input");
+    date.type = "date"; date.value = today(); date.setAttribute("aria-label", "Datum");
+    date.style.cssText = "width:100%;box-sizing:border-box;padding:12px;border:1px solid #ddd6fe;border-radius:14px;margin-bottom:10px;font-size:16px";
+    box.appendChild(date);
+
+    var desc = document.createElement("input");
+    desc.type = "text"; desc.placeholder = "Omschrijving (mag leeg)"; desc.setAttribute("aria-label", "Omschrijving");
+    desc.style.cssText = date.style.cssText;
+    box.appendChild(desc);
+
+    box.appendChild(modalBtn("Bewaren", true, function () {
+      var amount = num(amt.value);
+      var cat = ownCat.value.trim() || chosenCat;
+      if (!amount || amount <= 0) { alert("Vul een bedrag in, bijvoorbeeld 12,50."); amt.focus(); return; }
+      if (!cat) { alert("Kies een categorie of typ er zelf een."); return; }
+      addQuick(amount, type, cat, date.value || today(), desc.value);
+      modal.remove();
+      toast((type === "income" ? "Inkomen" : "Uitgave") + " van € " + fmt(amount) + " toegevoegd ✅");
+    }));
+    box.appendChild(modalBtn("Annuleren", false, function () { modal.remove(); }));
+    document.body.appendChild(modal.wrap);
+    setTimeout(function () { try { amt.focus(); } catch (e) { /* negeren */ } }, 60);
+  }
+
+  function buildV17UI() {
+    var prev = document.getElementById("monthPrev"), next = document.getElementById("monthNext");
+    if (prev) prev.addEventListener("click", function () { selectedMonth = shiftMonth(selectedMonth, -1); refresh(); });
+    if (next) next.addEventListener("click", function () { selectedMonth = shiftMonth(selectedMonth, 1); refresh(); });
+    var todayBtn = document.getElementById("monthToday");
+    if (todayBtn) todayBtn.addEventListener("click", function () { selectedMonth = monthKeyOf(new Date()); refresh(); });
+
+    var dl = document.getElementById("backupDownload");
+    if (dl) dl.addEventListener("click", downloadBackup);
+    var file = document.getElementById("backupFile");
+    var up = document.getElementById("backupRestore");
+    if (up && file) up.addEventListener("click", function () { file.click(); });
+    if (file) file.addEventListener("change", function () {
+      var f = file.files && file.files[0];
+      file.value = "";
+      if (!f) return;
+      f.text().then(function (txt) {
+        var raw;
+        try { raw = JSON.parse(txt); } catch (e) { alert("Dit is geen geldig backupbestand. Er is niets veranderd."); return; }
+        askImport(raw);
+      }).catch(function () { alert("Het bestand kon niet gelezen worden. Er is niets veranderd."); });
+    });
+    syncBackupUI();
+
+    if (!document.getElementById("quickAddFab")) {
+      var fab = document.createElement("button");
+      fab.id = "quickAddFab"; fab.type = "button"; fab.textContent = "+";
+      fab.setAttribute("aria-label", "Snel uitgave of inkomen toevoegen");
+      fab.style.cssText = "position:fixed;right:18px;bottom:calc(18px + env(safe-area-inset-bottom));z-index:2147483644;width:64px;height:64px;border-radius:50%;border:0;background:linear-gradient(135deg,#7c3aed,#9333ea);color:#fff;font-size:36px;font-weight:800;line-height:1;box-shadow:0 12px 30px rgba(124,58,237,.45);cursor:pointer";
+      fab.addEventListener("click", openQuickAdd);
+      document.body.appendChild(fab);
+    }
+  }
 
   /* ---------- thema ---------- */
 
@@ -696,6 +1042,7 @@
     applyTheme();
     buildSwatches();
     initYearSelect();
+    buildV17UI();
     refresh();
     persist(); // herberekende profit/loss meteen bewaren
   }
@@ -708,7 +1055,12 @@
     getActiveYear: function () { return activeYear; },
     _setState: function (s) { state = s; ensure(); recalcAll(); },
     _getState: function () { return state; },
-    _setActiveYear: function (y) { activeYear = y; window.activeYear = y; }
+    _setActiveYear: function (y) { activeYear = y; window.activeYear = y; },
+    monthTotals: monthTotals, shiftMonth: shiftMonth, monthLabel: monthLabel,
+    getSelectedMonth: function () { return selectedMonth; },
+    setSelectedMonth: function (m) { selectedMonth = m; refresh(); },
+    exportData: exportData, importData: importData, addQuick: addQuick,
+    normalizeImported: normalizeImported
   };
 
   if (document.readyState === "loading") {
